@@ -7,7 +7,7 @@ license: Apache-2.0
 
 # Patchwork-OS Canonical Skill Skeleton Procedures (skills/pwos-*)
 
-This directory contains 40 core generalized, host-agnostic, runtime-agnostic Markdown skeleton procedures (SKILL.md) under the default pwos-* namespace (which can be dynamically re-prefixed to `<custom-prefix>-*` or unprefixed during [pwos-setup](pwos-setup/SKILL.md)). Each procedure governs agnostic initialization/rebranding, epistemic inquiry, requirement extraction, starter-boost-kit persona setup, adversarial design smelting, root-cause debugging, empirical TDD/STDD build order, MPT:N orchestration, compliance-aware inter-runtime dispatch, session continuity, progressive MCP-to-CLI bridging, browser VLA verification, instruction-budget harness auditing, and 4-stage FRR reverse engineering. The directory also holds 1 optional explicit-invocation procedure, [pwos-ambition](pwos-ambition/SKILL.md), for bounded evidence-bound ambition briefing; it is not part of the core set, of setup or of any automatic pipeline.
+This directory contains 40 core generalized, host-agnostic, runtime-agnostic Markdown skeleton procedures (SKILL.md) under the default pwos-* namespace (which can be dynamically re-prefixed to `<custom-prefix>-*` or unprefixed during [pwos-setup](pwos-setup/SKILL.md)). Each procedure governs agnostic initialization/rebranding, epistemic inquiry, requirement extraction, starter-boost-kit persona setup, adversarial design smelting, root-cause debugging, empirical TDD/STDD build order, MPT:N orchestration, compliance-aware inter-runtime dispatch, session continuity, progressive MCP-to-CLI bridging, browser VLA verification, instruction-budget harness auditing, and 4-stage FRR reverse engineering. The directory also holds 5 optional explicit-invocation procedures ([pwos-ambition](pwos-ambition/SKILL.md), [pwos-cockpit-cmd](pwos-cockpit-cmd/SKILL.md), [pwos-domain-cmd](pwos-domain-cmd/SKILL.md), [pwos-artifact-render](pwos-artifact-render/SKILL.md), and [pwos-deploy-v3](pwos-deploy-v3/SKILL.md)); they are not part of the 40 core set, of setup or of any automatic pipeline.
 
 | Canonical Skill ID | Short Alias | Tier | Category | Canonical Skeleton Procedure |
 | :--- | :--- | :--- | :--- | :--- |
@@ -53,6 +53,10 @@ This directory contains 40 core generalized, host-agnostic, runtime-agnostic Mar
 | pwos-skill-authoring | skill-authoring | tier-2-methodology-shim | skills-and-packages | [pwos-skill-authoring/SKILL.md](pwos-skill-authoring/SKILL.md) |
 | pwos-workflow-router | workflow-router | tier-2-methodology-shim | routing-and-orchestration | [pwos-workflow-router/SKILL.md](pwos-workflow-router/SKILL.md) |
 | pwos-ambition | ambition | tier-1-epistemic-gate | bounded-ambition-briefing | [pwos-ambition/SKILL.md](pwos-ambition/SKILL.md) |
+| pwos-cockpit-cmd | cockpit-cmd | tier-1-execution-gate | operations-and-control-plane | [pwos-cockpit-cmd/SKILL.md](pwos-cockpit-cmd/SKILL.md) |
+| pwos-domain-cmd | domain-cmd | tier-2-methodology-shim | domain-observability | [pwos-domain-cmd/SKILL.md](pwos-domain-cmd/SKILL.md) |
+| pwos-artifact-render | artifact-render | tier-2-methodology-shim | visualization-and-reporting | [pwos-artifact-render/SKILL.md](pwos-artifact-render/SKILL.md) |
+| pwos-deploy-v3 | deploy-v3 | tier-3-high-order-lifecycle | cross-runtime-verification | [pwos-deploy-v3/SKILL.md](pwos-deploy-v3/SKILL.md) |
 
 ## Portable Infrastructure Profile
 

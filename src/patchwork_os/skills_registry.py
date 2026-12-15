@@ -56,6 +56,10 @@ REQUIRED_CORE_SKILLS: tuple[str, ...] = (
 # setup prerequisite, so the core set above keeps its meaning.
 OPTIONAL_SKILLS: tuple[str, ...] = (
     "pwos-ambition",
+    "pwos-cockpit-cmd",
+    "pwos-domain-cmd",
+    "pwos-artifact-render",
+    "pwos-deploy-v3",
 )
 
 REGISTERED_SKILLS: tuple[str, ...] = REQUIRED_CORE_SKILLS + OPTIONAL_SKILLS

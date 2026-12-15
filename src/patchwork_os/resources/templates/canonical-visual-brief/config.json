@@ -1,0 +1,43 @@
+{
+  "schema_version": 3,
+  "kind": "pwos-visual-brief-config",
+  "template": "pwos-visual-brief",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "security_locked_keys",
+    "silent_visual_only",
+    "allow_external_network"
+  ],
+  "silent_visual_only": true,
+  "allow_external_network": false,
+  "page": {
+    "lang": "ko",
+    "audience": "shareable",
+    "favicon": "◈"
+  },
+  "layout": {
+    "max_width": 1160,
+    "hero_radius": 22,
+    "card_radius": 18,
+    "mobile_breakpoint": 850
+  },
+  "tokens": {
+    "primary": "#F44200",
+    "bg": "#0A0A0A",
+    "card": "#111111",
+    "card2": "#171717",
+    "ink": "#F0F0F0",
+    "bright": "#FFFFFF",
+    "muted": "#B3B3B3",
+    "line": "#303030",
+    "svg_floor": "#4A4A4A",
+    "crit": "#FF6B6B",
+    "warn": "#F5C36B",
+    "ok": "#7CC98B",
+    "me": "#F5A65B",
+    "be": "#7CC98B",
+    "fe": "#B79DF2",
+    "ai": "#6CC5DC"
+  }
+}
