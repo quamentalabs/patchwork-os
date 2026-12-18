@@ -32,7 +32,7 @@ Validate distinct family assignments and locked security keys, substitute templa
 
 ### Stage 2: Launch Restricted Worker Seat (Dry-Run First)
 
-Preview the `POST /api/launch` payload in `--dry-run` mode (`family`, `model`, `effort`, `workspace`, `permission`), enforcing the hard refusal against `bypass` on `work-ro`. Execute only with explicit `--execute` and verify a non-empty `launch_id` receipt.
+Preview the `POST /api/launch` payload in `--dry-run` mode (`family`, `model`, `effort`, `workspace`, `permission`), enforcing the hard refusal against `bypass` on `ssot-ro`. Execute only with explicit `--execute` and verify a non-empty `launch_id` receipt.
 
 ### Stage 3: Validate Adversarial Response Fail-Closed
 

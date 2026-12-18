@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-zero-hardcoding-lint-config",
+  "_doc": "Anti-hardcoding and runtime-prefixed hook sprawl lint. Every suppression carries a reason; cli_scope lists the skeleton CLIs that must expose --config-json, --input-json and --set.",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "security_locked_keys"
+  ],
+  "repo_root": ".",
+  "hardcode": {
+    "source_roots": ["src/patchwork_os"],
+    "exclude_dirs": ["__pycache__", "resources", "assets"],
+    "safe_hosts": ["localhost", "www.w3.org"],
+    "posix_roots": ["home", "Users", "mnt", "opt", "srv", "var", "tmp", "etc", "root", "Volumes", "media"],
+    "cli_scope": [
+      "src/patchwork_os/cockpit_v2_runtime.py",
+      "src/patchwork_os/decision_cmd_engine.py",
+      "src/patchwork_os/machine_sync.py",
+      "src/patchwork_os/code_graph.py",
+      "src/patchwork_os/self_evolution_loop.py",
+      "src/patchwork_os/zero_hardcoding_lint.py"
+    ],
+    "allow": [
+      {
+        "path_glob": "src/patchwork_os/ambition.py",
+        "code": "HC002",
+        "reason": "Upstream attribution URL recorded for license provenance; never fetched."
+      }
+    ]
+  },
+  "hook_sprawl": {
+    "hook_roots": [".claude/helpers", "scripts/hooks", "hooks"],
+    "hook_suffixes": [".py", ".sh", ".ps1", ".js", ".cjs", ".mjs"],
+    "runtime_prefixes": ["cc", "claude", "codex", "agy", "gemini", "kiro", "muse"],
+    "max_runtime_copies": 1,
+    "exclude_dirs": ["__pycache__", "node_modules"]
+  }
+}

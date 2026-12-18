@@ -125,10 +125,10 @@ def test_sidecar_xterm_launch_bus_ml4_and_deploy_v3_contracts() -> None:
     assert ok["permission"] == "workspace_auto"
     with pytest.raises(cc.ContractRefusal) as exc_ro:
         cc.validate_launch_request(
-            {"family": "family-a", "model": "example-model-a", "effort": "high", "workspace": "work-ro", "permission": "bypass"},
+            {"family": "family-a", "model": "example-model-a", "effort": "high", "workspace": "ssot-ro", "permission": "bypass"},
             catalog,
         )
-    assert exc_ro.value.code == "PERMISSION_REFUSED_ON_WORK_RO"
+    assert exc_ro.value.code == "PERMISSION_REFUSED_ON_SSOT_RO"
 
     m1 = cc.build_bus_envelope(seq=1, msg_id="msg-1", from_session="operator", to_session="worker-1", kind="request", body="Run checks")
     m2 = cc.build_bus_envelope(seq=2, msg_id="msg-2", from_session="worker-1", to_session="operator", kind="reply", body="All green", prev_sha256=m1["sha256"])

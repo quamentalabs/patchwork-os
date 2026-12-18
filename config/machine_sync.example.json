@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-machine-sync-config",
+  "_doc": "Neutral SSoT for 5-runtime parity. Every location is a template resolved per OS: '~' is the current user's home and '{repo_root}' is the checkout. Absolute host paths are refused. Point targets at real runtime locations through an input-json overlay; sync stays dry-run unless --set execute=true.",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "security_locked_keys",
+    "authority",
+    "runtimes",
+    "forbid_external_push",
+    "allowed_subcommands",
+    "max_manual_overrides"
+  ],
+  "authority": "plan_and_verify_only",
+  "forbid_external_push": true,
+  "max_manual_overrides": 2,
+  "allowed_subcommands": ["resolve-plan", "audit", "verify-parity", "sync"],
+  "repo_root": ".",
+  "runtimes": ["cc", "codex", "agy", "kiro", "muse"],
+  "surfaces": ["host_rules", "statusline", "hooks", "skills", "mcp"],
+  "sources": {
+    "host_rules": "config/machine_sync/host-rules.example.json",
+    "hook_registry": "config/machine_sync/hook-registry.example.json",
+    "mcp_catalog": "config/machine_sync/mcp-catalog.example.json",
+    "skills_root": "skills"
+  },
+  "host_rules": {
+    "markers": {
+      "begin": "<!-- PWOS-HOST-RULES:BEGIN",
+      "end": "<!-- PWOS-HOST-RULES:END -->"
+    }
+  },
+  "statusline": {
+    "cc": {"statusLine": {"type": "command"}},
+    "codex": {"tui": {"status_line": true}},
+    "agy": {"ui": {"hud": true}},
+    "kiro": {"statusline": {"enabled": true}},
+    "muse": {"statusline": {"enabled": true}}
+  },
+  "skill_limits": {
+    "max_files": 128,
+    "max_depth": 16,
+    "max_file_bytes": 1048576
+  },
+  "runtime_targets": {
+    "cc": {
+      "instructions": "{repo_root}/.patchwork/machine-sync/cc/CLAUDE.md",
+      "settings": "{repo_root}/.patchwork/machine-sync/cc/settings.json",
+      "hooks": "{repo_root}/.patchwork/machine-sync/cc/hooks.json",
+      "skills": "{repo_root}/.patchwork/machine-sync/cc/skills",
+      "mcp": "{repo_root}/.patchwork/machine-sync/cc/mcp.json"
+    },
+    "codex": {
+      "instructions": "{repo_root}/.patchwork/machine-sync/codex/AGENTS.md",
+      "settings": "{repo_root}/.patchwork/machine-sync/codex/settings.json",
+      "hooks": "{repo_root}/.patchwork/machine-sync/codex/hooks.json",
+      "skills": "{repo_root}/.patchwork/machine-sync/codex/skills",
+      "mcp": "{repo_root}/.patchwork/machine-sync/codex/mcp.json"
+    },
+    "agy": {
+      "instructions": "{repo_root}/.patchwork/machine-sync/agy/GEMINI.md",
+      "settings": "{repo_root}/.patchwork/machine-sync/agy/settings.json",
+      "hooks": "{repo_root}/.patchwork/machine-sync/agy/hooks.json",
+      "skills": "{repo_root}/.patchwork/machine-sync/agy/skills",
+      "mcp": "{repo_root}/.patchwork/machine-sync/agy/mcp.json"
+    },
+    "kiro": {
+      "instructions": "{repo_root}/.patchwork/machine-sync/kiro/AGENTS.md",
+      "settings": "{repo_root}/.patchwork/machine-sync/kiro/settings.json",
+      "hooks": "{repo_root}/.patchwork/machine-sync/kiro/hooks.json",
+      "skills": "{repo_root}/.patchwork/machine-sync/kiro/skills",
+      "mcp": "{repo_root}/.patchwork/machine-sync/kiro/mcp.json"
+    },
+    "muse": {
+      "instructions": "{repo_root}/.patchwork/machine-sync/muse/AGENTS.md",
+      "settings": "{repo_root}/.patchwork/machine-sync/muse/settings.json",
+      "hooks": "{repo_root}/.patchwork/machine-sync/muse/hooks.json",
+      "skills": "{repo_root}/.patchwork/machine-sync/muse/skills",
+      "mcp": "{repo_root}/.patchwork/machine-sync/muse/mcp.json"
+    }
+  }
+}

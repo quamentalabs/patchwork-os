@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "hooks": [
+    {
+      "id": "pre-tool-guard",
+      "event": "PreToolUse",
+      "matcher": "Bash",
+      "command": "python -X utf8 -B scripts/hooks/pre_tool_guard.py",
+      "timeout_s": 10,
+      "runtimes": ["cc", "codex", "agy", "kiro", "muse"]
+    },
+    {
+      "id": "stop-evidence-check",
+      "event": "Stop",
+      "matcher": "*",
+      "command": "python -X utf8 -B scripts/hooks/stop_evidence_check.py",
+      "timeout_s": 10,
+      "runtimes": ["cc", "codex", "agy", "kiro", "muse"]
+    }
+  ],
+  "required_policies": [
+    {"id": "stop-evidence", "satisfied_by": ["stop-evidence-check"]}
+  ]
+}

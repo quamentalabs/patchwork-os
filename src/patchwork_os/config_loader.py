@@ -189,3 +189,113 @@ def add_three_layer_cli_arguments(parser: argparse.ArgumentParser) -> argparse.A
         help="Layer 3 manual keyword override (supports dotted paths e.g. --set compliance_regime=itar_ear_aws_govcloud). Repeatable.",
     )
     return parser
+
+
+# ---------------------------------------------------------------------------
+# Locked-key resolver shared by every config-json/input-json/--set skeleton CLI.
+# ---------------------------------------------------------------------------
+
+LOCKED_KEYS_FIELD = "security_locked_keys"
+
+
+class ConfigRefusal(ValueError):
+    """Fail-closed refusal raised by :func:`resolve_locked_config` with a stable code."""
+
+    def __init__(self, code: str, detail: str = "") -> None:
+        super().__init__(f"{code}: {detail}" if detail else code)
+        self.code = code
+        self.detail = detail
+
+
+def _reject_duplicate_keys(pairs: List[tuple]) -> Dict[str, Any]:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ConfigRefusal("DUPLICATE_JSON_KEY")
+    return obj
+
+
+def read_json_object(source: Path | str | Mapping[str, Any] | None, label: str) -> Dict[str, Any]:
+    """Read one JSON object layer (path or inline mapping) refusing duplicate keys and non-objects."""
+    if source is None:
+        return {}
+    if isinstance(source, Mapping):
+        return copy.deepcopy(dict(source))
+    path = Path(source)
+    if not path.is_file():
+        raise ConfigRefusal("LAYER_NOT_FOUND", f"{label}: {path.as_posix()}")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_reject_duplicate_keys)
+    except ValueError as exc:
+        if isinstance(exc, ConfigRefusal):
+            raise
+        raise ConfigRefusal("LAYER_JSON_INVALID", f"{label}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ConfigRefusal("LAYER_NOT_OBJECT", label)
+    return data
+
+
+def _canonical_sha256(obj: Any) -> str:
+    import hashlib
+
+    raw = json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+def resolve_locked_config(
+    config_json: Path | str | Mapping[str, Any],
+    input_json: Path | str | Mapping[str, Any] | None = None,
+    set_pairs: Optional[Sequence[str]] = None,
+    *,
+    expected_kind: Optional[str] = None,
+    allow_new_top_keys: Iterable[str] = (),
+) -> Dict[str, Any]:
+    """Resolve ``config-json < input-json < --set`` with fail-closed locked-key and schema checks.
+
+    * ``security_locked_keys`` listed in the config layer can never be changed by the
+      input layer or by ``--set`` (``LOCKED_KEY_OVERRIDE_REFUSED``).
+    * ``--set`` may only target top-level keys that exist in the merged config/input
+      document or are listed in ``allow_new_top_keys`` (``UNKNOWN_SCHEMA_KEY``).
+    * ``expected_kind`` pins the config ``kind`` (``CONFIG_KIND_MISMATCH``).
+
+    The result carries ``_config_provenance`` with per-layer and effective digests so a
+    receipt can be replayed without re-reading the layers.
+    """
+    base = read_json_object(config_json, "config_json")
+    if not isinstance(base.get("schema_version"), int) or not isinstance(base.get("kind"), str):
+        raise ConfigRefusal("CONFIG_HEADER_INVALID", "schema_version:int and kind:str are required")
+    if expected_kind is not None and base["kind"] != expected_kind:
+        raise ConfigRefusal("CONFIG_KIND_MISMATCH", f"{base['kind']} != {expected_kind}")
+    locked_raw = base.get(LOCKED_KEYS_FIELD, [])
+    if not isinstance(locked_raw, list) or not all(isinstance(k, str) for k in locked_raw):
+        raise ConfigRefusal("CONFIG_HEADER_INVALID", LOCKED_KEYS_FIELD)
+    locked = frozenset(locked_raw) | {LOCKED_KEYS_FIELD}
+
+    layer = read_json_object(input_json, "input_json")
+    hit = sorted(locked.intersection(layer))
+    if hit:
+        raise ConfigRefusal("LOCKED_KEY_OVERRIDE_REFUSED", ",".join(hit))
+    merged = _deep_merge(base, layer)
+
+    known = set(merged) | set(allow_new_top_keys)
+    overrides = parse_manual_kv_pairs(set_pairs)
+    for top in overrides:
+        if top in locked:
+            raise ConfigRefusal("LOCKED_KEY_OVERRIDE_REFUSED", top)
+        if top not in known:
+            raise ConfigRefusal("UNKNOWN_SCHEMA_KEY", top)
+    merged = _deep_merge(merged, overrides)
+    for key in locked:
+        if key in base and merged.get(key) != base[key]:
+            raise ConfigRefusal("LOCKED_KEY_OVERRIDE_REFUSED", key)
+
+    merged["_config_provenance"] = {
+        "precedence_order": ["config_json", "input_json", "manual_set_pairs"],
+        "config_sha256": _canonical_sha256(base),
+        "input_sha256": _canonical_sha256(layer) if layer else None,
+        "set_pairs": list(set_pairs or ()),
+        "locked_keys": sorted(locked),
+    }
+    merged["_config_provenance"]["effective_sha256"] = _canonical_sha256(
+        {k: v for k, v in merged.items() if k != "_config_provenance"}
+    )
+    return merged

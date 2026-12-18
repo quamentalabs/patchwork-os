@@ -4,7 +4,7 @@
 Covers:
   - Sidecar panel layout and Escape ownership contract (Domain b)
   - xterm.js dynamic resize and Read-Only Drive lease key-chunking contract (Domain c)
-  - Restricted Launch panel validator (`family x model x effort x workspace x permission`) with work-ro + bypass refusal (Domain c)
+  - Restricted Launch panel validator (`family x model x effort x workspace x permission`) with ssot-ro + bypass refusal (Domain c)
   - Pull-only Inter-Session Bus hash-chained envelope (Domain d)
   - ML-4 SHA-256 Artifact manifest and round-trip verification (Domain d)
   - Event-driven monotonic Decision stream contract (Domain d)
@@ -25,7 +25,7 @@ FILE_LINE_RE = re.compile(r"[\w./\\-]+\.[\w-]+:(?:L)?[1-9]\d*\b")
 CMD_EVIDENCE_RE = re.compile(r"(?:command|cmd)\s*:\s*([^\n]+?)\s*=>\s*(\S.*)", re.IGNORECASE)
 PLACEHOLDER_RE = re.compile(r"\b(?:TBD|TODO)\b|<\s*fill(?:\s+me)?\s*>", re.IGNORECASE)
 
-VALID_WORKSPACES = frozenset({"worktree", "work-ro", "default"})
+VALID_WORKSPACES = frozenset({"worktree", "ssot-ro", "default"})
 VALID_PERMISSIONS = frozenset({"standard", "workspace_auto", "bypass"})
 DEPLOY_V3_ROLES = ("composer_family", "validator_family", "synthesizer_family")
 DEPLOY_V3_METHODS = tuple(f"M{i}" for i in range(2, 12))
@@ -147,8 +147,8 @@ def validate_launch_request(
         raise ContractRefusal("PERMISSION_INVALID", str(permission))
     if permission not in (spec.get("permission_modes") or ["standard"]):
         raise ContractRefusal("PERMISSION_NOT_ALLOWED_FOR_FAMILY", f"{family}:{permission}")
-    if workspace == "work-ro" and permission == "bypass":
-        raise ContractRefusal("PERMISSION_REFUSED_ON_WORK_RO", "bypass is forbidden on read-only workspace")
+    if workspace == "ssot-ro" and permission == "bypass":
+        raise ContractRefusal("PERMISSION_REFUSED_ON_SSOT_RO", "bypass is forbidden on read-only workspace")
 
     return {
         "family": family,

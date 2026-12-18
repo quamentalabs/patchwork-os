@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="pwos-csrf" content="__PWOS_CSRF__">
+<title>Patchwork-OS Cockpit v2</title>
+<style>
+:root { --bg:#101418; --panel:#182028; --ink:#E6EDF3; --muted:#9AA7B4; --accent:#6CC5DC; --warn:#F5A65B; --edge:#4A5560; }
+* { box-sizing:border-box; }
+body { margin:0; font:14px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+header { display:flex; gap:16px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--edge); }
+header h1 { font-size:16px; margin:0; }
+.badge { padding:2px 8px; border:1px solid var(--edge); border-radius:10px; color:var(--muted); font-size:12px; }
+.badge.ok { color:#7CC98B; border-color:#7CC98B; }
+.badge.bad { color:#FF6B6B; border-color:#FF6B6B; }
+main { display:grid; grid-template-columns: 1fr 1fr; gap:12px; padding:12px; }
+section { background:var(--panel); border:1px solid var(--edge); border-radius:8px; padding:12px; }
+section h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 8px; }
+#quarry { grid-column: 1 / span 2; }
+.cards { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+.card { border:1px solid var(--edge); border-radius:6px; padding:8px 10px; cursor:pointer; min-width:140px; }
+.card[data-elevated="1"] { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) inset; }
+button { background:transparent; color:var(--ink); border:1px solid var(--accent); border-radius:6px; padding:4px 10px; cursor:pointer; }
+button:disabled { opacity:.4; cursor:not-allowed; }
+ul { margin:0; padding-left:18px; }
+kbd { border:1px solid var(--edge); border-radius:4px; padding:0 4px; font-size:12px; }
+svg text { fill:var(--muted); font-size:10px; }
+.muted { color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Patchwork-OS Cockpit v2</h1>
+  <span id="health" class="badge">health: unknown</span>
+  <span id="authority" class="badge">authority: unknown</span>
+  <span id="session" class="badge">session: locked</span>
+</header>
+<main>
+  <section id="surface-panel" aria-label="Surface">
+    <h2>Surface</h2>
+    <div id="surface">home</div>
+  </section>
+  <section id="bus-panel" aria-label="Mailbox">
+    <h2>Mailbox (pull-only)</h2>
+    <div id="bus-summary" class="muted">no messages</div>
+    <ul id="bus-recent"></ul>
+  </section>
+  <section id="quarry" aria-label="Quarry decision surface">
+    <h2>Quarry: 5-axis ROI radar</h2>
+    <div id="quarry-title" class="muted">waiting for a proposal</div>
+    <svg id="radar" viewBox="0 0 420 264" width="420" height="264" role="img" aria-label="ROI radar"></svg>
+    <div id="cards" class="cards"></div>
+    <p><button id="record" disabled>Record choice</button> <button id="cancel" disabled>Cancel</button> <span id="quarry-status" class="muted"></span></p>
+  </section>
+  <section id="keymap-panel" aria-label="Keybindings">
+    <h2>Keybindings (all platforms)</h2>
+    <ul id="keymap"></ul>
+    <p class="muted">Ctrl+C without Shift always passes through to the pane.</p>
+  </section>
+  <section id="terminal-panel" aria-label="Terminal placeholder">
+    <h2>Terminal (read-only placeholder)</h2>
+    <div id="term" tabindex="0" class="muted">Focus here and press a bound chord to see the normalized action.</div>
+  </section>
+</main>
+<script>
+(function () {
+  "use strict";
+  var csrfMeta = document.querySelector('meta[name="pwos-csrf"]');
+  var csrf = csrfMeta ? csrfMeta.getAttribute("content") : "";
+  var state = null;
+  var elevated = null;
+  var activeQuestion = null;
+  var MODS = ["Ctrl", "Alt", "Shift", "Meta"];
+
+  function el(id) { return document.getElementById(id); }
+  function text(id, value) { el(id).textContent = value; }
+
+  function normalizeChord(ev) {
+    var m = /^Key([A-Z])$/.exec(ev.code || "");
+    var base = m ? m[1] : String(ev.key || "").toUpperCase();
+    if (["control", "alt", "shift", "meta", "altgraph", "os"].indexOf(base.toLowerCase()) >= 0) { base = ""; }
+    var flags = [ev.ctrlKey, ev.altKey, ev.shiftKey, ev.metaKey];
+    var parts = MODS.filter(function (_, i) { return !!flags[i]; });
+    if (base) { parts.push(base); }
+    return parts.join("+");
+  }
+
+  function boundAction(chord) {
+    var map = (state && state.keybindings) || {};
+    for (var action in map) { if (map[action] === chord) { return action; } }
+    return null;
+  }
+
+  function onKey(ev) {
+    if (ev.type !== "keydown" || ev.isComposing) { return true; }
+    var action = boundAction(normalizeChord(ev));
+    if (!action) { return true; }
+    ev.preventDefault(); ev.stopPropagation();
+    if (!ev.repeat) { text("term", "action: " + action + " (" + normalizeChord(ev) + ")"); }
+    return false;
+  }
+
+  function post(path, body) {
+    return fetch(path, { method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-PWOS-CSRF": csrf },
+      body: JSON.stringify(body) }).then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); });
+  }
+
+  function escapeXml(value) {
+    return String(value).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function radarSvg(axes, values, compare, radar) {
+    var n = axes.length, out = [], i, r;
+    function pt(i, v, scale) {
+      var a = -Math.PI / 2 + 2 * Math.PI * i / n;
+      var rr = radar.max_r * Math.max(0, Math.min(100, v)) / 100 * (scale || 1);
+      return [radar.cx + rr * Math.cos(a), radar.cy + rr * Math.sin(a)];
+    }
+    [0.25, 0.5, 0.75, 1].forEach(function (ring) {
+      var pts = axes.map(function (_, j) { return pt(j, 100, ring).map(function (x) { return x.toFixed(1); }).join(","); });
+      out.push('<polygon points="' + pts.join(" ") + '" fill="none" stroke="#4A5560"/>');
+    });
+    for (i = 0; i < n; i += 1) {
+      var lab = pt(i, 100, 1.12), ang = -Math.PI / 2 + 2 * Math.PI * i / n;
+      var cosA = Math.cos(ang), sinA = Math.sin(ang);
+      var anchor = cosA > 0.3 ? "start" : (cosA < -0.3 ? "end" : "middle");
+      var dy = sinA > 0.3 ? "0.9em" : (sinA < -0.3 ? "-0.3em" : "0.35em");
+      out.push('<text x="' + lab[0].toFixed(1) + '" y="' + lab[1].toFixed(1) + '" dy="' + dy +
+        '" text-anchor="' + anchor + '">' + escapeXml(axes[i].id + " " + Math.round(axes[i].weight_pct) +
+        "% (" + values[i] + ")") + "</text>");
+    }
+    if (compare) {
+      r = compare.map(function (v, j) { return pt(j, v).map(function (x) { return x.toFixed(1); }).join(","); });
+      out.push('<polygon points="' + r.join(" ") + '" fill="none" stroke="#9AA7B4" stroke-dasharray="4 3"/>');
+    }
+    r = values.map(function (v, j) { return pt(j, v).map(function (x) { return x.toFixed(1); }).join(","); });
+    out.push('<polygon points="' + r.join(" ") + '" fill="rgba(108,197,220,0.25)" stroke="#6CC5DC"/>');
+    return out.join("");
+  }
+
+  function renderQuarry() {
+    var q = state && state.quarry;
+    var ids = q ? Object.keys(q.questions).filter(function (k) { return !q.questions[k].resolved; }) : [];
+    var cards = el("cards");
+    cards.textContent = "";
+    if (!ids.length) { text("quarry-title", "waiting for a proposal"); el("radar").innerHTML = ""; activeQuestion = null; return; }
+    activeQuestion = ids[0];
+    var question = q.questions[activeQuestion];
+    var options = question.proposal.options;
+    text("quarry-title", question.proposal.title + " (revision " + question.revision + ")");
+    var scored = options.slice().sort(function (a, b) { return b.computed.score - a.computed.score; });
+    var focus = elevated ? options.filter(function (o) { return o.option_id === elevated; })[0] : scored[0];
+    var compare = scored.filter(function (o) { return o.option_id !== focus.option_id; })[0];
+    el("radar").innerHTML = radarSvg(q.axes, focus.facets.map(function (f) { return f.value; }),
+      compare ? compare.facets.map(function (f) { return f.value; }) : null, q.radar);
+    options.forEach(function (o) {
+      var card = document.createElement("div");
+      card.className = "card";
+      card.setAttribute("data-option", o.option_id);
+      card.setAttribute("data-elevated", o.option_id === elevated ? "1" : "0");
+      card.textContent = o.label + " | score " + Number(o.computed.score).toFixed(1);
+      card.addEventListener("click", function () { elevated = o.option_id; el("record").disabled = !csrf; el("cancel").disabled = false; renderQuarry(); });
+      cards.appendChild(card);
+    });
+  }
+
+  function render() {
+    if (!state) { return; }
+    text("authority", "authority: " + state.authority);
+    var s = state.surface;
+    text("surface", s.kind + (s.pane ? " | pane " + s.pane : "") + (s.label ? " | " + s.label : "") + " | width " + s.auto_width);
+    var bus = state.bus;
+    text("bus-summary", "seq " + bus.bus_seq + " | unread " + bus.total_unread);
+    var list = el("bus-recent");
+    list.textContent = "";
+    bus.recent_pulses.forEach(function (p) {
+      var li = document.createElement("li");
+      li.textContent = "#" + p.seq + " " + p.from_id + " -> " + p.to_id + " (" + p.kind + ")";
+      list.appendChild(li);
+    });
+    var km = el("keymap");
+    km.textContent = "";
+    Object.keys(state.keybindings).forEach(function (action) {
+      var li = document.createElement("li");
+      var k = document.createElement("kbd");
+      k.textContent = state.keybindings[action];
+      li.appendChild(k);
+      li.appendChild(document.createTextNode(" " + action));
+      km.appendChild(li);
+    });
+    renderQuarry();
+  }
+
+  el("cancel").addEventListener("click", function () { elevated = null; el("record").disabled = true; el("cancel").disabled = true; renderQuarry(); });
+  el("record").addEventListener("click", function () {
+    if (!elevated || !activeQuestion) { return; }
+    var q = state.quarry.questions[activeQuestion];
+    post("/api/quarry/select", { question_id: activeQuestion, option_id: elevated, feed_sha256: q.feed_sha256,
+      question_revision: q.revision }).then(function (res) {
+      text("quarry-status", res.status === 200 ? "recorded" : "refused: " + res.body.error);
+      if (res.status === 200) { elevated = null; el("record").disabled = true; el("cancel").disabled = true; }
+    });
+  });
+  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") { elevated = null; renderQuarry(); } });
+  el("term").addEventListener("keydown", onKey, true);
+
+  fetch("/api/health").then(function (r) { return r.json(); }).then(function (h) {
+    text("health", "health: " + h.status); el("health").className = "badge ok";
+  }).catch(function () { el("health").className = "badge bad"; });
+
+  if (csrf) {
+    text("session", "session: operator"); el("session").className = "badge ok";
+    var es = new EventSource("/api/stream/events");
+    es.addEventListener("state", function (ev) { state = JSON.parse(ev.data); render(); });
+    es.onerror = function () { el("health").className = "badge bad"; };
+  } else {
+    text("session", "session: locked (open the single-use bootstrap URL)");
+  }
+}());
+</script>
+</body>
+</html>

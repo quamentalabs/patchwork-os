@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-code-graph-config",
+  "_doc": "Native stdlib code graph: SQLite WAL + FTS5 over Python AST and plain-Markdown links. Zero network, zero Node/npm. The database lives under the gitignored .patchwork directory.",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "security_locked_keys"
+  ],
+  "graph": {
+    "repo_root": ".",
+    "db_path": ".patchwork/code-graph.sqlite3",
+    "include": ["*.py", "*.md"],
+    "exclude_dirs": [".git", "__pycache__", ".venv", "node_modules", ".pytest_cache", ".patchwork", "build", "dist"],
+    "max_file_bytes": 2000000,
+    "search_limit": 20
+  }
+}

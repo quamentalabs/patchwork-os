@@ -175,9 +175,36 @@ This table preserves design references and intended counterpart coverage. Upstre
 
 The project is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE)), with attribution in [`NOTICE`](NOTICE). Commits made before this change carry the MIT License. The helpers in `.claude/helpers/` stay under the MIT License. [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) lists the design references and the included third-party code. This declaration does not establish upstream provenance, company approval or export-control clearance.
 
+## Skeleton Subsystems (`config-json < input-json < --set`)
+
+Eight pure-stdlib subsystems share one configuration contract
+(`patchwork_os.config_loader.resolve_locked_config`): an example config under
+`config/`, an optional input-json overlay, and repeatable `--set dotted.key=value`
+overrides. `security_locked_keys` refuse every overlay, side effects default to
+dry-run, and exit codes are 0 (ok), 1 (findings or drift) and 2 (refused). Each
+subsystem is reachable as `pwos <name> ...` and has its own test file.
+
+| Command | Module | What it does |
+|---|---|---|
+| `pwos cockpit-v2` | `cockpit_v2_runtime.py` + `assets/cockpit_v2.html` | Loopback-only HTTP/SSE control plane: pull-only hash-chained mailbox, live-pane worktree ownership guard, 5-axis ROI radar decision surface, surface registry, cross-OS keybinding contract, hybrid DOM + visual verification |
+| `pwos decision-cmd` | `decision_cmd_engine.py` + `assets/decision_cmd.html` | Domain-agnostic N-source consensus, 5-strategy radar selector, pulse regime ratchet and append-only `decisions.jsonl` with `authority: plan_only` |
+| `pwos tranche-binpack` | `tranche_binpack.py` | Risk-capped capacity pool and paired N-tranche reduce-then-allocate planner |
+| `pwos calibrator` | `self_evolution_calibrator.py` | Bounded closed-loop parameter calibration that emits proposals only |
+| `pwos machine-sync` | `machine_sync.py` | OS and machine agnostic 5-runtime parity of host rules, statusline/HUD, hooks, skills and MCP |
+| `pwos code-graph` | `code_graph.py` | SQLite WAL + FTS5 symbol and plain-Markdown link graph |
+| `pwos self-evolution` | `self_evolution_loop.py` | RuntimeAcceptance / LearningAcceptance / FRR evidence verifier with bound receipts |
+| `pwos zero-hardcoding-lint` | `zero_hardcoding_lint.py` | Anti-hardcoding and runtime-prefixed hook sprawl lint |
+| `pwos resource-mirror` | `resource_mirror.py` | Byte-parity check and sync of the packaged `resources/` mirror |
+
+The shared append-only ledger lives in `hash_chain_ledger.py`. The method card that
+ties these together is [docs/architecture/frontier-methods-m1-m11.md](docs/architecture/frontier-methods-m1-m11.md),
+and [templates/INTENT.example.md](templates/INTENT.example.md) keeps an originator's
+verbatim intent separate from AI notes. Passing unit tests do not establish live
+runtime acceptance on any particular host.
+
 ## Generalized Skill Skeleton Procedures (`skills/pwos-*`)
 
-The repository contains 40 Markdown procedure skeletons under the `pwos-*` namespace. [`skills/INDEX.md`](skills/INDEX.md) is the canonical complete inventory; `patchwork_os.skills_registry.resolve_skill_id` resolves aliases. The package declares copies under `patchwork_os/resources/skills/`; the quickstart reads their packaged index. These resources are not registered automatically as vendor-native skills. Procedure descriptions are design/runbook instructions, not proof that a launcher, hook or integration is implemented. Selected existing pointers are retained below; use the index for all 40:
+The repository contains 40 core Markdown procedure skeletons plus 12 optional explicit-invocation procedures under the `pwos-*` namespace. [`skills/INDEX.md`](skills/INDEX.md) is the canonical complete inventory; `patchwork_os.skills_registry.resolve_skill_id` resolves aliases. The package declares copies under `patchwork_os/resources/skills/`; the quickstart reads their packaged index. These resources are not registered automatically as vendor-native skills. Procedure descriptions are design/runbook instructions, not proof that a launcher, hook or integration is implemented. Selected existing pointers are retained below; use the index for all 52:
 
 - [`skills/pwos-terminal-messaging/SKILL.md`](skills/pwos-terminal-messaging/SKILL.md) - Route by observed terminal backend, type a pointer line once, accept only the recipient's own acknowledgement
 - [`skills/pwos-grilling/SKILL.md`](skills/pwos-grilling/SKILL.md) - Relentless one-question-at-a-time decision-tree interview

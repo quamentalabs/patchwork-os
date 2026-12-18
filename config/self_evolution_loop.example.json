@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-self-evolution-loop-config",
+  "_doc": "Bounded learning loop. Runners are declared only here (security-locked) so input-json and --set can never add a command. Evidence packets arrive through input-json under the 'packet' key.",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "security_locked_keys",
+    "authority",
+    "issuer_id",
+    "runners"
+  ],
+  "authority": "propose_only",
+  "issuer_id": "pwos-self-evolution-loop",
+  "state_dir": ".patchwork/self-evolution",
+  "retrieval_limit": 5,
+  "limits": {
+    "task_id_max": 128,
+    "tags_max": 64,
+    "claims_max": 200,
+    "not_run_reason_min_chars": 12
+  },
+  "qualification": {
+    "min_attested_events": 1,
+    "min_closed_outcomes": 1,
+    "require_learning_verified": true
+  },
+  "runners": {
+    "ledger-selftest": {
+      "argv": ["{python}", "-X", "utf8", "-B", "-m", "patchwork_os.hash_chain_ledger"],
+      "cwd": ".",
+      "timeout_s": 60
+    }
+  }
+}

@@ -60,6 +60,13 @@ OPTIONAL_SKILLS: tuple[str, ...] = (
     "pwos-domain-cmd",
     "pwos-artifact-render",
     "pwos-deploy-v3",
+    "pwos-hybrid-vla",
+    "pwos-decision-cmd",
+    "pwos-machine-sync",
+    "pwos-code-graph",
+    "pwos-self-evolution",
+    "pwos-correct",
+    "pwos-feature-factory",
 )
 
 REGISTERED_SKILLS: tuple[str, ...] = REQUIRED_CORE_SKILLS + OPTIONAL_SKILLS

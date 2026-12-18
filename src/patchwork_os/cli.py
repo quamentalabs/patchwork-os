@@ -1,15 +1,44 @@
 # SPDX-License-Identifier: Apache-2.0
 """Local command line entry point for explicitly configured processes."""
 import argparse
+import importlib
 import json
 import sys
 from pathlib import Path
 from . import ambition
 from .runtime_backend import LocalRuntimeBackend, RuntimeErrorDetail, RUNTIMES, initialize_workspace
 
+# Skeleton subsystems own their argument parsers (config-json < input-json < --set);
+# `pwos <name> ...` forwards the remaining arguments unchanged to `<module>.main(argv)`.
+DELEGATED_COMMANDS = {
+    'cockpit-v2': 'cockpit_v2_runtime',
+    'decision-cmd': 'decision_cmd_engine',
+    'tranche-binpack': 'tranche_binpack',
+    'calibrator': 'self_evolution_calibrator',
+    'machine-sync': 'machine_sync',
+    'code-graph': 'code_graph',
+    'self-evolution': 'self_evolution_loop',
+    'zero-hardcoding-lint': 'zero_hardcoding_lint',
+    'resource-mirror': 'resource_mirror',
+}
+
+
+def _delegate(argv):
+    module = importlib.import_module(f'.{DELEGATED_COMMANDS[argv[0]]}', __package__)
+    if not hasattr(module, 'main'):
+        print(json.dumps({'status': 'blocked', 'reason': f'{argv[0]} has no command line entry'}), file=sys.stderr)
+        return 2
+    return module.main(argv[1:])
+
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog='pwos')
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if raw and raw[0] in DELEGATED_COMMANDS:
+        return _delegate(raw)
+    parser = argparse.ArgumentParser(
+        prog='pwos',
+        epilog='Skeleton subsystems: ' + ', '.join(sorted(DELEGATED_COMMANDS)) + ' (run `pwos <name> -h`).',
+    )
     parser.add_argument('--root', type=Path, default=Path.cwd())
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('init')

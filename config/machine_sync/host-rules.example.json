@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "enforcement_values": {
+    "hook_deny": "a registered hook denies the action",
+    "lint": "a check reports it when someone runs the check",
+    "stated": "the text is present and nothing mechanically stops a violation",
+    "absent": "the text is not present in this runtime"
+  },
+  "rules": [
+    {
+      "id": "evidence-before-claims",
+      "title": "Report unexecuted checks as not_run",
+      "body": "Bind every verified claim to an observed file, line, hash or command output.",
+      "unreached": "Natural-language claims outside a checked report.",
+      "enforcement": {"cc": "lint", "codex": "lint", "agy": "stated", "kiro": "stated", "muse": "stated"}
+    },
+    {
+      "id": "settings-pin",
+      "title": "Keep tracked project settings empty",
+      "body": "Place opt-in overrides in an untracked local settings file.",
+      "unreached": "Settings outside this repository.",
+      "enforcement": {"cc": "lint", "codex": "stated", "agy": "stated", "kiro": "stated", "muse": "stated"}
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+---
+name: pwos-decision-cmd
+alias: decision-cmd
+description: Domain-agnostic plan-only decision CMD that scores N-source consensus without silent reweighting, sizes a minimum-retain capacity pool, plans N paired reduce-then-allocate tranches, and ranks a five-strategy radar bundle into a hash-chained decision ledger.
+category: decision-and-allocation-planning
+tier: tier-2-methodology-shim
+paradigms:
+  - plan-only-authority
+  - no-silent-reweight
+  - paired-reduce-then-allocate
+  - hash-chained-ledger
+  - config-input-override
+---
+
+# Patchwork-OS Decision CMD (pwos-decision-cmd)
+
+## Overview
+
+This procedure turns neutral evidence about a set of assets (`ASSET_A` to `ASSET_J`) from several sources (`SOURCE_1` to `SOURCE_5`) into a reviewable, plan-only decision bundle. It is domain agnostic: an asset is any divisible holding, a source is any scored opinion feed, and `BUFFER_UNIT` is the reserve that funds or absorbs moves. The engine plans and records; it never executes, and every receipt states `orders_submitted: false`.
+
+Entry points: `python -m patchwork_os.decision_cmd_engine --config-json config/decision_cmd.example.json [--input-json FILE] [--set key=value] <score|plan|select|resolve|verify-ledger|pulse|render-html>` and `python -m patchwork_os.self_evolution_calibrator ... <validate|propose|rollback-check>`.
+
+## Invariants
+
+- Configuration resolves strictly as `config-json < input-json < --set`; `authority`, `source_weight_bounds`, `self_evolution_envelope`, the strategy catalog and the paired tranche contract are security-locked and refuse override.
+- `authority` is `plan_only` on the config, every bundle, every ledger row and every receipt (`AUTHORITY_PLAN_ONLY_REQUIRED`).
+- No silent reweight: a missing or stale source leaves an asset score `null`; remaining weights are never renormalized and no substitute value is invented. Weights must sit inside their bounds and sum exactly to the configured total.
+- Capacity is computed once from opening inventory; the retain percentage and the minimum reducible amount can only ratchet tighter.
+- Every paired tranche carries both legs, the reduce set never intersects the allocate set (per tranche and across the plan), the asset list equals the union of both legs, and cumulative allocation never exceeds cumulative reduce proceeds.
+- The bundle holds exactly five options: one hold, two independent, two synergy options whose parents are at least two distinct non-synergy options. Scores, tiers and strengths are recomputed by the validator.
+- Pulse phases advance `pre < active < post` and never regress; ratchet levels are non-decreasing and the reserve amount never loosens.
+
+## Skeleton Procedure (Ordered Stages)
+
+### Stage 1: Resolve Configuration and Validate Envelopes
+
+Load the locked config, overlay the input document and apply at most the overrides the operator typed. Validate source weights against their bounds and the tunable fraction against its min, max and step grid. Refuse on any drift instead of correcting it.
+
+### Stage 2: Score Consensus and Form the Allocate Basket
+
+Verify each vote digest, refuse duplicate or reused evidence, exclude stale votes, apply per-source clamps and compute the weighted score only when every source is present. Engine 1 takes the top consensus scores; engine 2 takes filtered held positions through a pluggable rank function; the basket is their union without buffer assets.
+
+### Stage 3: Evaluate the Pulse Ratchet and Capacity Pool
+
+Derive the phase from the injected clock and cutoff, count guard triggers, classify the regime and lift the reserve floor monotonically. Compute minimum-retain capacity per position, apply the configured momentum-halving and group-share rules, and record every adjustment.
+
+### Stage 4: Plan Paired Tranches and Rank Five Strategies
+
+Rank reduce candidates with recorded reject rules, search the largest equal-weight basket that covers the gross target, split legs to the cent with min-leg consolidation and build paired tranches. Apply blocking, hold-first, expansion-penalty and full-reserve gating before scoring, then run the rank-conflict self check.
+
+### Stage 5: Record, Select and Resolve Through the Ledger
+
+Append the bundle to `proposals.jsonl`, record exactly one choice per bundle in `decisions.jsonl` after revision and digest checks, and resolve it only with a matching `If-Match` choice digest. Verify both chains before trusting any history.
+
+### Stage 6: Close the Loop With Bounded Calibration
+
+Feed measured counterfactual outcomes against the hold option into the calibrator. It proposes at most one step per epoch, only with enough measured records, marks weights without observations as bootstrapped, and emits a rollback condition. Apply a proposal only by editing the config layer.
+
+## Artifacts and Verification Gates
+
+- `plan.json` and `receipt.json` (config, input and effective digests, bundle digest, `orders_submitted: false`) written into a new directory via staged rename.
+- `proposals.jsonl` and `decisions.jsonl` hash chains; `verify-ledger` must report both chains intact.
+- Self-contained `decision_cmd.html` rendered from the plan with zero external assets.
+- Determinism gate: three runs of `plan` on the same layers produce byte-identical output.
+- Calibration proposal document with evidence counts, bootstrapped sources and the rollback rule.
+
+## Hard Boundaries
+
+- Never submit, route or execute an instruction; the authority is plan only and is security-locked.
+- Never fill a missing source, renormalize weights at inference time or widen a locked bound.
+- Never rebase capacity on a partially reduced position or loosen the reserve within a cycle.
+- Never write real instrument identifiers, venue names, personal data or host paths into configs, tests or receipts; use neutral placeholders.

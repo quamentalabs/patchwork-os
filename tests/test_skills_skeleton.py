@@ -13,7 +13,7 @@ from patchwork_os.skills_registry import (
 )
 
 
-def test_all_forty_generalized_skill_skeletons_present_and_valid() -> None:
+def test_all_generalized_skill_skeletons_present_and_valid() -> None:
     repo_root = Path(__file__).resolve().parents[1]
     skills_root = repo_root / "skills"
     report = validate_skills_directory(skills_root)
@@ -25,7 +25,8 @@ def test_all_forty_generalized_skill_skeletons_present_and_valid() -> None:
     assert report["missing_optional_skills"] == []
     assert report["invalid_skills"] == []
     assert len(REQUIRED_CORE_SKILLS) == 40
-    assert report["skill_count"] == len(registered) == 45
+    assert len(OPTIONAL_SKILLS) == 12
+    assert report["skill_count"] == len(registered) == 52
     assert not (set(OPTIONAL_SKILLS) & set(REQUIRED_CORE_SKILLS))
 
     for skill_name in registered:

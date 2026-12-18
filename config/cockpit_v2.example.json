@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-cockpit-v2-config",
+  "_doc": "Clean-room SSoT configuration for the loopback-only Cockpit v2 control-plane skeleton (pull-only mailbox, surface registry, 5-axis Quarry radar, live-pane worktree guard, keybinding contract). Precedence: config-json < input-json < --set.",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "security_locked_keys",
+    "allowed_hosts",
+    "authority",
+    "csp_policy"
+  ],
+  "authority": "observe_and_steer_bounded",
+  "allowed_hosts": [
+    "127.0.0.1",
+    "localhost",
+    "::1"
+  ],
+  "csp_policy": {
+    "default-src": "'self'",
+    "script-src": "'self'",
+    "style-src": "'self' 'unsafe-inline'",
+    "img-src": "'self' data: blob:",
+    "connect-src": "'self'",
+    "object-src": "'none'",
+    "base-uri": "'none'",
+    "frame-ancestors": "'none'",
+    "form-action": "'none'"
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "port": 0,
+    "state_dir": ".patchwork/cockpit-v2",
+    "max_body_bytes": 65536,
+    "heartbeat_seconds": 15,
+    "sse_typed_queue_cap": 32,
+    "request_timeout_seconds": 10
+  },
+  "auth": {
+    "mode": "strict",
+    "token_filename": "api.token",
+    "bootstrap_ttl_seconds": 600,
+    "session_cookie": "pwos_session",
+    "csrf_header": "X-PWOS-CSRF",
+    "bus_token_header": "X-PWOS-Bus-Token",
+    "bus_token_ttl_seconds": 28800
+  },
+  "bus": {
+    "kinds": [
+      "request",
+      "reply",
+      "fyi"
+    ],
+    "operator_session": "operator",
+    "max_body_chars": 4000,
+    "max_body_bytes": 16384,
+    "max_key_chars": 128,
+    "max_depth": 6,
+    "rate_per_min": 12,
+    "inbox_max_unread": 200,
+    "inbox_page_max": 50,
+    "pingpong_window_seconds": 120,
+    "pingpong_max_alternations": 8
+  },
+  "keybindings": {
+    "copy": "Ctrl+Shift+C",
+    "paste": "Ctrl+Shift+V",
+    "paste_image": "Alt+V"
+  },
+  "keymap": {
+    "platform_labels": {
+      "windows": {"Ctrl": "Ctrl", "Alt": "Alt", "Shift": "Shift", "Meta": "Win"},
+      "linux": {"Ctrl": "Ctrl", "Alt": "Alt", "Shift": "Shift", "Meta": "Super"},
+      "darwin": {"Ctrl": "Control", "Alt": "Option", "Shift": "Shift", "Meta": "Command"}
+    },
+    "native_paste": {
+      "windows": "Ctrl+V",
+      "linux": "Ctrl+V",
+      "darwin": "Meta+V"
+    }
+  },
+  "terminal": {
+    "max_key_bytes": 4096
+  },
+  "surfaces": {
+    "kinds": [
+      "home",
+      "live",
+      "ended",
+      "replay"
+    ]
+  },
+  "quarry": {
+    "axes": [
+      {"id": "short_roi", "weight_pct": 20},
+      {"id": "long_roi", "weight_pct": 35},
+      {"id": "risk_containment", "weight_pct": 20},
+      {"id": "counter_limit", "weight_pct": 15},
+      {"id": "rollback_agility", "weight_pct": 10}
+    ],
+    "allowed_bases": [
+      "estimate",
+      "measured"
+    ],
+    "require_reason": true,
+    "score_tolerance": "0.15",
+    "min_options": 2,
+    "custom_note_max_chars": 500,
+    "radar": {
+      "cx": 210,
+      "cy": 132,
+      "max_r": 72
+    }
+  },
+  "worktree": {
+    "session_name_pattern": "^pwos-[0-9a-f]{8}$",
+    "marker_relpath": ".git/pwos_worktree_owner.json",
+    "owner": "patchwork-os",
+    "workspace_values": [
+      "worktree"
+    ],
+    "git_executable": "git",
+    "git_timeout_seconds": 20
+  },
+  "vla": {
+    "min_anchors": 2
+  }
+}

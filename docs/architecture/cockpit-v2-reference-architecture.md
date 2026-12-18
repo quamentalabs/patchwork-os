@@ -87,8 +87,8 @@ flowchart TD
 
 ### Restricted Launch Panel (`family x model x effort x workspace x permission`)
 - Browser never sends raw `argv`, shell strings, `cwd`, or arbitrary environment variables.
-- Validates family, model (listed or regex-checked custom), effort, workspace (`worktree` CoW vs `work-ro` SSoT RO), and 3-tier permission (`standard`, `workspace_auto`, `bypass`).
-- **Hard Guard**: `workspace == "work-ro"` plus `permission == "bypass"` is unconditionally refused (`PERMISSION_REFUSED_ON_WORK_RO`).
+- Validates family, model (listed or regex-checked custom), effort, workspace (`worktree` CoW vs `ssot-ro` SSoT RO), and 3-tier permission (`standard`, `workspace_auto`, `bypass`).
+- **Hard Guard**: `workspace == "ssot-ro"` plus `permission == "bypass"` is unconditionally refused (`PERMISSION_REFUSED_ON_SSOT_RO`).
 - **End and Reclaim**: Terminates ONLY cockpit-owned sessions, prunes clean worktrees, and preserves dirty worktrees (`preserved_dirty`).
 
 ---

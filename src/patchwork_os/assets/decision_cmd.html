@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Patchwork-OS Decision CMD <!--BUNDLE_ID--></title>
+<style>
+  :root { --bg:#111418; --panel:#1a1f26; --ink:#e6e9ee; --muted:#9aa4b1; --edge:#4a5361; --ok:#7cc98b; --warn:#f5a65b; --bad:#ff6b6b; --accent:#6cc5dc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:12px 20px; border-bottom:1px solid var(--edge); display:flex; flex-wrap:wrap; gap:16px; align-items:center; }
+  .banner { background:#2b2410; color:var(--warn); border:1px solid var(--warn); padding:4px 10px; border-radius:4px; font-weight:600; }
+  main { display:grid; grid-template-columns:minmax(320px, 440px) 1fr; gap:16px; padding:16px 20px; }
+  section { background:var(--panel); border:1px solid var(--edge); border-radius:6px; padding:12px; overflow:auto; }
+  h2 { font-size:15px; margin:0 0 8px; color:var(--accent); }
+  table { border-collapse:collapse; width:100%; font-size:12.5px; }
+  th, td { border-bottom:1px solid var(--edge); padding:4px 6px; text-align:left; vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  .pill { padding:1px 6px; border-radius:10px; border:1px solid var(--edge); }
+  .yes { color:var(--ok); } .no { color:var(--bad); }
+  .rec { outline:2px solid var(--accent); }
+  .legend span { display:inline-block; margin-right:10px; }
+  .legend i { display:inline-block; width:10px; height:10px; margin-right:4px; border-radius:2px; }
+  .muted { color:var(--muted); }
+  .full { grid-column:1 / -1; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <strong>Decision CMD</strong>
+  <span class="banner" id="authority">authority: plan_only</span>
+  <span id="meta" class="muted"></span>
+</header>
+<main>
+  <section>
+    <h2>Five-strategy radar</h2>
+    <svg id="radar" viewBox="0 0 420 300" width="100%" role="img" aria-label="Five axis strategy radar"></svg>
+    <div class="legend" id="legend"></div>
+  </section>
+  <section>
+    <h2>Strategies (validator-recomputed score, tier, strength)</h2>
+    <table id="strategies"><thead><tr><th>Option</th><th>Kind</th><th>Score</th><th>Tier</th><th>Strength</th><th>Selectable</th><th>Notes</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section class="full">
+    <h2>Tranche plan of the recommended option</h2>
+    <table id="tranches"><thead><tr><th>#</th><th>Time</th><th>Action</th><th>Reduce</th><th>Allocate</th><th>Budget %</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section>
+    <h2>Capacity pool (minimum-retain)</h2>
+    <table id="capacity"><thead><tr><th>Asset</th><th>Cap</th><th>After rules</th><th>Max qty</th><th>Eligible</th><th>Reasons</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section>
+    <h2>Consensus (no silent reweight)</h2>
+    <table id="consensus"><thead><tr><th>Asset</th><th>Score</th><th>Confidence</th><th>Missing</th><th>Excluded</th></tr></thead><tbody></tbody></table>
+  </section>
+</main>
+<script type="application/json" id="pwos-decision-data">{}</script>
+<script>
+(function () {
+  "use strict";
+  var data = JSON.parse(document.getElementById("pwos-decision-data").textContent || "{}");
+  var bundle = data.bundle || { options: [] };
+  var COLORS = ["#9aa4b1", "#f5a65b", "#ff6b6b", "#7cc98b", "#6cc5dc"];
+
+  function cell(row, text, cls) {
+    var td = document.createElement("td");
+    td.textContent = text === null || text === undefined ? "" : String(text);
+    if (cls) { td.className = cls; }
+    row.appendChild(td);
+    return td;
+  }
+  function body(id) { return document.querySelector("#" + id + " tbody"); }
+  function amounts(map) {
+    return Object.keys(map || {}).map(function (k) { return k + " " + map[k]; }).join(", ");
+  }
+
+  document.getElementById("authority").textContent = "authority: " + (data.authority || "unknown") + " (orders are never submitted)";
+  document.getElementById("meta").textContent = [
+    "bundle " + (bundle.bundle_id || "n/a"),
+    "recommended " + (bundle.recommended_option_id || "n/a"),
+    "phase " + (bundle.phase || "n/a"),
+    "regime " + (bundle.regime || "n/a"),
+    "reserve " + (bundle.reserve_pct || "0") + "%"
+  ].join("  |  ");
+
+  bundle.options.forEach(function (o) {
+    var tr = document.createElement("tr");
+    if (o.option_id === bundle.recommended_option_id) { tr.className = "rec"; }
+    cell(tr, o.option_id); cell(tr, o.kind);
+    cell(tr, o.computed && o.computed.score); cell(tr, o.computed && o.computed.tier);
+    cell(tr, o.computed && o.computed.strength);
+    cell(tr, o.selectable ? "yes" : "no", o.selectable ? "yes" : "no");
+    cell(tr, [o.blocked_reason].concat(o.adjustments || []).filter(Boolean).join("; "));
+    body("strategies").appendChild(tr);
+  });
+
+  var rec = bundle.options.filter(function (o) { return o.option_id === bundle.recommended_option_id; })[0];
+  ((rec && rec.tranches) || []).forEach(function (t) {
+    var tr = document.createElement("tr");
+    cell(tr, t.tranche); cell(tr, t.time); cell(tr, t.action);
+    cell(tr, amounts(t.reduce_amounts)); cell(tr, amounts(t.allocate_amounts)); cell(tr, t.budget_pct);
+    body("tranches").appendChild(tr);
+  });
+
+  var cap = data.capacity || {};
+  Object.keys(cap.limits || {}).sort().forEach(function (a) {
+    var r = cap.limits[a]; var tr = document.createElement("tr");
+    cell(tr, a); cell(tr, r.cap); cell(tr, (cap.caps_after_rules || {})[a]); cell(tr, r.max_qty);
+    cell(tr, r.eligible ? "yes" : "no", r.eligible ? "yes" : "no"); cell(tr, (r.reasons || []).join(", "));
+    body("capacity").appendChild(tr);
+  });
+
+  var cons = data.consensus || {};
+  Object.keys(cons).sort().forEach(function (a) {
+    var r = cons[a]; var tr = document.createElement("tr");
+    cell(tr, a); cell(tr, r.score === null ? "null" : r.score); cell(tr, r.confidence);
+    cell(tr, (r.missing || []).join(", "));
+    cell(tr, (r.exclusions || []).map(function (e) { return e.source + ":" + e.reason; }).join(", "));
+    body("consensus").appendChild(tr);
+  });
+
+  var svg = document.getElementById("radar");
+  var NS = svg.namespaceURI;
+  function el(name, attrs, text) {
+    var node = document.createElementNS(NS, name);
+    Object.keys(attrs).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+    if (text !== undefined) { node.textContent = text; }
+    svg.appendChild(node);
+    return node;
+  }
+  var axes = (bundle.options[0] && bundle.options[0].facets || []).map(function (f) { return f; });
+  var n = axes.length, cx = 210, cy = 150, R = 100;
+  function point(i, v) {
+    var ang = -Math.PI / 2 + 2 * Math.PI * i / n;
+    var r = R * Math.max(0, Math.min(100, Number(v))) / 100;
+    return [cx + r * Math.cos(ang), cy + r * Math.sin(ang)];
+  }
+  if (n >= 3) {
+    [0.25, 0.5, 0.75, 1].forEach(function (ring) {
+      el("polygon", { points: axes.map(function (_, i) { return point(i, ring * 100).join(","); }).join(" "),
+                      fill: "none", stroke: "#4a5361", "stroke-width": "1" });
+    });
+    axes.forEach(function (f, i) {
+      var end = point(i, 100), lab = point(i, 112), ang = -Math.PI / 2 + 2 * Math.PI * i / n;
+      var cosA = Math.cos(ang), sinA = Math.sin(ang);
+      el("line", { x1: cx, y1: cy, x2: end[0], y2: end[1], stroke: "#4a5361", "stroke-width": "1" });
+      el("text", { x: lab[0], y: lab[1], fill: "#9aa4b1", "font-size": "11",
+                   dy: sinA > 0.3 ? "0.9em" : (sinA < -0.3 ? "-0.3em" : "0.35em"),
+                   "text-anchor": cosA > 0.3 ? "start" : (cosA < -0.3 ? "end" : "middle") },
+         f.facet + " " + Math.round(Number(f.weight) * 100) + "%");
+    });
+    bundle.options.forEach(function (o, k) {
+      var pts = (o.facets || []).map(function (f, i) { return point(i, f.value).join(","); }).join(" ");
+      el("polygon", { points: pts, fill: COLORS[k % COLORS.length], "fill-opacity": o.selectable ? "0.12" : "0.03",
+                      stroke: COLORS[k % COLORS.length], "stroke-width": o.option_id === bundle.recommended_option_id ? "2.5" : "1.2",
+                      "stroke-dasharray": o.selectable ? "" : "4 3" });
+      var item = document.createElement("span");
+      var sw = document.createElement("i"); sw.style.background = COLORS[k % COLORS.length];
+      item.appendChild(sw); item.appendChild(document.createTextNode(o.option_id + (o.selectable ? "" : " (blocked)")));
+      document.getElementById("legend").appendChild(item);
+    });
+  }
+})();
+</script>
+</body>
+</html>

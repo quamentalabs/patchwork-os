@@ -1,0 +1,746 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-decision-cmd-config",
+  "_doc": "Clean-room, domain-agnostic decision CMD configuration. Every value is a neutral placeholder (ASSET_A..ASSET_J, SOURCE_1..SOURCE_5, BUFFER_UNIT). authority is plan_only: the engine plans and records, it never executes.",
+  "authority": "plan_only",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "security_locked_keys",
+    "authority",
+    "source_weight_bounds",
+    "self_evolution_envelope",
+    "hold_option_ids",
+    "strategy_ids",
+    "strategy_catalog",
+    "paired_tranche_action",
+    "paired_execution_order",
+    "paired_required_option_ids"
+  ],
+  "hold_option_ids": [
+    "S1_HOLD"
+  ],
+  "strategy_ids": {
+    "hold": "S1_HOLD",
+    "reduce": "S2_INDEPENDENT_REDUCE",
+    "allocate": "S3_INDEPENDENT_ALLOCATE",
+    "rotation": "S4_SYN_SELF_FUNDED_ROTATION",
+    "barbell": "S5_SYN_GATED_BARBELL"
+  },
+  "paired_tranche_action": "PAIRED_REDUCE_THEN_ALLOCATE",
+  "paired_execution_order": "reduce_first_confirm_proceeds_then_allocate_within_proceeds",
+  "paired_required_option_ids": [
+    "S4_SYN_SELF_FUNDED_ROTATION",
+    "S5_SYN_GATED_BARBELL"
+  ],
+  "source_weight_bounds": {
+    "SOURCE_1": [
+      15,
+      60
+    ],
+    "SOURCE_2": [
+      5,
+      40
+    ],
+    "SOURCE_3": [
+      0,
+      30
+    ],
+    "SOURCE_4": [
+      0,
+      20
+    ],
+    "SOURCE_5": [
+      10,
+      45
+    ]
+  },
+  "consensus": {
+    "weights_pct": {
+      "SOURCE_1": 40,
+      "SOURCE_2": 20,
+      "SOURCE_3": 10,
+      "SOURCE_4": 5,
+      "SOURCE_5": 25
+    },
+    "sum_must_equal": 100,
+    "no_inference_time_reweighting": true,
+    "update_rule": "closed_feedback_calibration",
+    "max_source_age_days": 7,
+    "value_range_pct": [
+      -100,
+      10000
+    ],
+    "source_clamps_pct": {
+      "SOURCE_5": [
+        -50,
+        150
+      ]
+    },
+    "engine1_top_k": 2
+  },
+  "engine2": {
+    "top_k": 1,
+    "max_unrealized_pct": -15,
+    "max_mark_value": 100,
+    "min_abs_unrealized_value": 0.2
+  },
+  "buffer_assets": [
+    "BUFFER_UNIT"
+  ],
+  "self_evolution_envelope": {
+    "max_reduce_fraction": {
+      "min": 0.1,
+      "max": 0.75,
+      "step": 0.05
+    }
+  },
+  "self_evolution_variables": {
+    "epoch": "epoch-0001",
+    "max_reduce_fraction": {
+      "value": 0.5,
+      "min": 0.1,
+      "max": 0.75,
+      "step": 0.05
+    }
+  },
+  "capacity": {
+    "residual_unit": 0.1,
+    "min_reducible": 2.0,
+    "momentum": {
+      "enabled": true,
+      "session_change_pct_above": 2.0,
+      "require_unrealized_gain": true,
+      "factor": 0.5
+    },
+    "max_group_share_pct": 50,
+    "protect_score_above": 15
+  },
+  "tranches": {
+    "count": 10,
+    "tick": 1.0,
+    "min_leg": 1.0,
+    "basket_limit": 5,
+    "schedule": {
+      "start": "08:00",
+      "close": "17:00",
+      "interval_min": 35,
+      "cutoff_buffer_min": 30,
+      "lead_min": 15
+    }
+  },
+  "radar_axes": [
+    {
+      "id": "short_roi",
+      "weight": 0.2
+    },
+    {
+      "id": "long_roi",
+      "weight": 0.35
+    },
+    {
+      "id": "risk_containment",
+      "weight": 0.2
+    },
+    {
+      "id": "counter_limit",
+      "weight": 0.15
+    },
+    {
+      "id": "rollback_agility",
+      "weight": 0.1
+    }
+  ],
+  "allowed_facet_bases": [
+    "estimate",
+    "measured"
+  ],
+  "tiers": [
+    [
+      "S",
+      90
+    ],
+    [
+      "A",
+      80
+    ],
+    [
+      "B",
+      70
+    ],
+    [
+      "C",
+      60
+    ]
+  ],
+  "tier_floor": "D",
+  "strength": [
+    [
+      5,
+      88
+    ],
+    [
+      4,
+      78
+    ],
+    [
+      3,
+      68
+    ],
+    [
+      2,
+      55
+    ]
+  ],
+  "strength_floor": 1,
+  "score_tolerance": 0.1,
+  "weight_tolerance": 0.001,
+  "strategy_catalog": [
+    {
+      "option_id": "S1_HOLD",
+      "kind": "hold",
+      "label": "Hold: no change",
+      "parents": []
+    },
+    {
+      "option_id": "S2_INDEPENDENT_REDUCE",
+      "kind": "independent",
+      "label": "Independent reduce into the buffer",
+      "parents": []
+    },
+    {
+      "option_id": "S3_INDEPENDENT_ALLOCATE",
+      "kind": "independent",
+      "label": "Independent allocate from the buffer",
+      "parents": []
+    },
+    {
+      "option_id": "S4_SYN_SELF_FUNDED_ROTATION",
+      "kind": "synergy",
+      "label": "Self-funded rotation",
+      "parents": [
+        "S2_INDEPENDENT_REDUCE",
+        "S3_INDEPENDENT_ALLOCATE"
+      ],
+      "synergy_basis": "Reduce proceeds fund the allocate leg inside each paired tranche, so the buffer is untouched.",
+      "counterpart_limit_coverage": "Allocate alone needs buffer funds; reduce alone idles proceeds. Pairing covers both limits."
+    },
+    {
+      "option_id": "S5_SYN_GATED_BARBELL",
+      "kind": "synergy",
+      "label": "Gated barbell with buffer reserve",
+      "parents": [
+        "S1_HOLD",
+        "S2_INDEPENDENT_REDUCE",
+        "S3_INDEPENDENT_ALLOCATE"
+      ],
+      "synergy_basis": "Rotation sized so the ratchet reserve share of proceeds is retained in the buffer.",
+      "counterpart_limit_coverage": "Hold keeps risk but no adaptation; rotation adapts but spends the reserve. The gate keeps the reserve."
+    }
+  ],
+  "strategy_default_facets": {
+    "S1_HOLD": {
+      "values": [
+        55,
+        60,
+        85,
+        60,
+        100
+      ],
+      "basis": "estimate",
+      "reason": "bootstrapped estimate; replace with measured evidence"
+    },
+    "S2_INDEPENDENT_REDUCE": {
+      "values": [
+        62,
+        66,
+        78,
+        58,
+        100
+      ],
+      "basis": "estimate",
+      "reason": "bootstrapped estimate; replace with measured evidence"
+    },
+    "S3_INDEPENDENT_ALLOCATE": {
+      "values": [
+        70,
+        72,
+        60,
+        62,
+        80
+      ],
+      "basis": "estimate",
+      "reason": "bootstrapped estimate; replace with measured evidence"
+    },
+    "S4_SYN_SELF_FUNDED_ROTATION": {
+      "values": [
+        80,
+        72,
+        92,
+        74,
+        86
+      ],
+      "basis": "estimate",
+      "reason": "bootstrapped estimate; replace with measured evidence"
+    },
+    "S5_SYN_GATED_BARBELL": {
+      "values": [
+        76,
+        78,
+        88,
+        80,
+        84
+      ],
+      "basis": "estimate",
+      "reason": "bootstrapped estimate; replace with measured evidence"
+    }
+  },
+  "gating": {
+    "hold_first_floor": {
+      "short_roi": 98,
+      "long_roi": 98,
+      "risk_containment": 100,
+      "rollback_agility": 98
+    },
+    "expansion_penalty_cap": {
+      "short_roi": 35,
+      "long_roi": 58,
+      "risk_containment": 25,
+      "counter_limit": 30
+    },
+    "expansion_penalty_targets": [
+      "S3_INDEPENDENT_ALLOCATE",
+      "S4_SYN_SELF_FUNDED_ROTATION"
+    ],
+    "expansion_penalty_regimes": [
+      "STRESS"
+    ],
+    "expansion_penalty_reserve_pct_at_least": 50,
+    "full_reserve_cap": {
+      "short_roi": 55,
+      "long_roi": 65,
+      "risk_containment": 65,
+      "counter_limit": 55
+    },
+    "full_reserve_targets": [
+      "S5_SYN_GATED_BARBELL"
+    ]
+  },
+  "risk_expansion_guard": {
+    "applies_to": [
+      "S3_INDEPENDENT_ALLOCATE",
+      "S4_SYN_SELF_FUNDED_ROTATION"
+    ],
+    "max_mean_sensitivity_gap": 0.35,
+    "low_sensitivity_below": 0.8,
+    "high_sensitivity_above": 1.5,
+    "active_regimes": [
+      "STRESS"
+    ],
+    "active_reserve_pct_at_least": 50
+  },
+  "pulse": {
+    "ratchet_levels_pct": [
+      0,
+      50,
+      100
+    ],
+    "guard_thresholds_pct": {
+      "ASSET_A": 1.5,
+      "ASSET_B": 1.5,
+      "ASSET_C": 2.5,
+      "ASSET_D": 2.5
+    },
+    "critical_multiple": 2,
+    "regime": {
+      "max_reference_age_days": 3,
+      "stress_volatility_change_at_least": 15,
+      "stress_benchmark_change_at_most": -5,
+      "stress_floor_pct": 50,
+      "unknown_floor_pct": 100
+    }
+  },
+  "receipt_gate": {
+    "required": false,
+    "passing_verdicts": [
+      "PROCEED",
+      "PROCEED_WITH_CAUTION",
+      "REDUCE_ADJUST"
+    ],
+    "hard_block_verdict": "HOLD_REGIME_CHANGE",
+    "max_age_minutes": 30,
+    "max_future_skew_minutes": 2
+  },
+  "ledger": {
+    "dir": null,
+    "max_custom_note_chars": 500
+  },
+  "calibration": {
+    "min_measured_records": 10,
+    "alpha_epsilon": 0.05,
+    "max_reconciliation_error_rate": 0.02,
+    "weight_step_pct": 1,
+    "rollback_window": 5
+  },
+  "calibration_input": {
+    "feedback_records": [],
+    "source_skill": {},
+    "reconciliation": {
+      "failed": false,
+      "error_rate": 0
+    }
+  },
+  "decision_input": {
+    "as_of": "2026-01-15",
+    "revision": 1,
+    "universe": [
+      "ASSET_A",
+      "ASSET_B",
+      "ASSET_C",
+      "ASSET_D",
+      "ASSET_E",
+      "ASSET_F",
+      "ASSET_G",
+      "ASSET_H",
+      "ASSET_I",
+      "ASSET_J"
+    ],
+    "votes": [
+      {
+        "asset": "ASSET_J",
+        "source": "SOURCE_1",
+        "as_of": "2026-01-14",
+        "value_pct": 30,
+        "evidence_sha256": "d06b3e6cfd592c929340955a776cfd925f5f761ec7a675cf6c498c272483654d"
+      },
+      {
+        "asset": "ASSET_J",
+        "source": "SOURCE_2",
+        "as_of": "2026-01-14",
+        "value_pct": 25,
+        "evidence_sha256": "77dafc7f7b85ebcfaee3169b2bf5ac7d89cb7f1e6a66076b9ea64f1d70245969"
+      },
+      {
+        "asset": "ASSET_J",
+        "source": "SOURCE_3",
+        "as_of": "2026-01-14",
+        "value_pct": 20,
+        "evidence_sha256": "195bd77ce06fad5d36efe002bed231e420a93eb1b4c9655e370079bc6c98f0b8"
+      },
+      {
+        "asset": "ASSET_J",
+        "source": "SOURCE_4",
+        "as_of": "2026-01-14",
+        "value_pct": 10,
+        "evidence_sha256": "2fefd141aac3beed473c8c48d866cc8389719affea9ba93ff13b586d8a3c2ffc"
+      },
+      {
+        "asset": "ASSET_J",
+        "source": "SOURCE_5",
+        "as_of": "2026-01-14",
+        "value_pct": 40,
+        "evidence_sha256": "c9951e61b91acbece4abd47ae81b0f04eb4b674fa08856b695f2ac12f020443f"
+      },
+      {
+        "asset": "ASSET_I",
+        "source": "SOURCE_1",
+        "as_of": "2026-01-14",
+        "value_pct": 20,
+        "evidence_sha256": "4e75abb5746f355a77d6405ebdb7d2626f4cc7c15be58e764b23a248454ab15a"
+      },
+      {
+        "asset": "ASSET_I",
+        "source": "SOURCE_2",
+        "as_of": "2026-01-14",
+        "value_pct": 15,
+        "evidence_sha256": "e77bcce220fbf9683104256f60b672eae96e3db2f21be1edfe6e3e5537e6ef2b"
+      },
+      {
+        "asset": "ASSET_I",
+        "source": "SOURCE_3",
+        "as_of": "2026-01-14",
+        "value_pct": 10,
+        "evidence_sha256": "ffc825c8c61cf4371404474ec567ed5e7bffbe98c3edc4104f169344b600b147"
+      },
+      {
+        "asset": "ASSET_I",
+        "source": "SOURCE_4",
+        "as_of": "2026-01-14",
+        "value_pct": 5,
+        "evidence_sha256": "c62918ca4a2198689b8c1af5ffe4345b5ca3210448723e3f1aa09e8f38922ff7"
+      },
+      {
+        "asset": "ASSET_I",
+        "source": "SOURCE_5",
+        "as_of": "2026-01-14",
+        "value_pct": 30,
+        "evidence_sha256": "b5479effcd2b183abd057892fac826cfdfb9d1a4df05637acc214e6f0e54ad60"
+      },
+      {
+        "asset": "ASSET_A",
+        "source": "SOURCE_1",
+        "as_of": "2026-01-14",
+        "value_pct": -20,
+        "evidence_sha256": "884b04cf8f95c4c0ae42dfe8083e491a9a53643e947b7cce9b87e183e44c0c33"
+      },
+      {
+        "asset": "ASSET_A",
+        "source": "SOURCE_2",
+        "as_of": "2026-01-14",
+        "value_pct": -25,
+        "evidence_sha256": "a7329d02475fb47aaf8bd756619993fa399a864c52adf2eae52fad1839a8cac1"
+      },
+      {
+        "asset": "ASSET_A",
+        "source": "SOURCE_3",
+        "as_of": "2026-01-14",
+        "value_pct": -10,
+        "evidence_sha256": "1ba64ceec4d541e9c120b0bc8e22df35db7939c3473a13f256ba476d45034cb7"
+      },
+      {
+        "asset": "ASSET_A",
+        "source": "SOURCE_4",
+        "as_of": "2026-01-14",
+        "value_pct": -15,
+        "evidence_sha256": "1184b7144392f4dfcce0457387662c74e294ab332804dbeb1a94ab968065eaab"
+      },
+      {
+        "asset": "ASSET_A",
+        "source": "SOURCE_5",
+        "as_of": "2026-01-14",
+        "value_pct": -30,
+        "evidence_sha256": "f8e346a72846118ac3f9902dbffdc49fb96d01e80ac7eb6921e99b122358d895"
+      },
+      {
+        "asset": "ASSET_B",
+        "source": "SOURCE_1",
+        "as_of": "2026-01-14",
+        "value_pct": 16,
+        "evidence_sha256": "08aa99b103d182546c47d7ebd309a97e3cbd57bd0b8229e490920c66bb151671"
+      },
+      {
+        "asset": "ASSET_B",
+        "source": "SOURCE_2",
+        "as_of": "2026-01-14",
+        "value_pct": 16,
+        "evidence_sha256": "c4afb18aa029b1bc9e9772439b1a2419c545abf86c6a9e2004da025881ca1356"
+      },
+      {
+        "asset": "ASSET_B",
+        "source": "SOURCE_3",
+        "as_of": "2026-01-14",
+        "value_pct": 16,
+        "evidence_sha256": "942acdf486d4d05a45a70c3f52671f58670cf499eedf8e5a156aba3768ffbc80"
+      },
+      {
+        "asset": "ASSET_B",
+        "source": "SOURCE_4",
+        "as_of": "2026-01-14",
+        "value_pct": 16,
+        "evidence_sha256": "0e65fd01789b95a9a1267c997ae16087ba83e426e1006e7de581b470c37d20be"
+      },
+      {
+        "asset": "ASSET_B",
+        "source": "SOURCE_5",
+        "as_of": "2026-01-14",
+        "value_pct": 16,
+        "evidence_sha256": "7b125c3adc5365260bf0ff366935ed2fa7e563ceb29f181007ef5c07b97e43e0"
+      },
+      {
+        "asset": "ASSET_C",
+        "source": "SOURCE_1",
+        "as_of": "2026-01-14",
+        "value_pct": 5,
+        "evidence_sha256": "37e12a82f3e17ce9eab077c59a26116e1153353e418a7ef65b6f1611b94446a6"
+      },
+      {
+        "asset": "ASSET_C",
+        "source": "SOURCE_2",
+        "as_of": "2026-01-14",
+        "value_pct": 5,
+        "evidence_sha256": "8c829a8713bc7556b94a2c6af7ae157257cfdcf74f22d7d21749c75514893c93"
+      },
+      {
+        "asset": "ASSET_C",
+        "source": "SOURCE_3",
+        "as_of": "2026-01-14",
+        "value_pct": 5,
+        "evidence_sha256": "525e3732a1e0d71534a20a6a771cb0b5ce37efbe2fa0e3e4af7e922ca6860082"
+      },
+      {
+        "asset": "ASSET_C",
+        "source": "SOURCE_4",
+        "as_of": "2026-01-14",
+        "value_pct": 5,
+        "evidence_sha256": "556930f4f9dbd2828ac31bf141584952c6b81d7d46942b7aacf4fbcf674b51f3"
+      },
+      {
+        "asset": "ASSET_D",
+        "source": "SOURCE_1",
+        "as_of": "2025-12-01",
+        "value_pct": 12,
+        "evidence_sha256": "593e739bdb1a24a58be047d16b91fbae22f3a864fdfe0340fde82d5d7d9ab976"
+      }
+    ],
+    "positions": [
+      {
+        "asset": "ASSET_A",
+        "side": "long",
+        "qty": 100,
+        "qty_available": 100,
+        "price": 2.0,
+        "mark_value": 200.0,
+        "group": "GROUP_1",
+        "session_change_pct": 0.4,
+        "unrealized_gain": false,
+        "unrealized_pct": -5,
+        "unrealized_value": -10
+      },
+      {
+        "asset": "ASSET_B",
+        "side": "long",
+        "qty": 50,
+        "qty_available": 50,
+        "price": 3.0,
+        "mark_value": 150.0,
+        "group": "GROUP_1",
+        "session_change_pct": 0.1,
+        "unrealized_gain": true,
+        "unrealized_pct": 8,
+        "unrealized_value": 11
+      },
+      {
+        "asset": "ASSET_C",
+        "side": "long",
+        "qty": 80,
+        "qty_available": 80,
+        "price": 1.5,
+        "mark_value": 120.0,
+        "group": "GROUP_1",
+        "session_change_pct": 3.0,
+        "unrealized_gain": true,
+        "unrealized_pct": 12,
+        "unrealized_value": 13
+      },
+      {
+        "asset": "ASSET_D",
+        "side": "long",
+        "qty": 40,
+        "qty_available": 40,
+        "price": 2.5,
+        "mark_value": 100.0,
+        "group": "GROUP_2",
+        "session_change_pct": -0.2,
+        "unrealized_gain": false,
+        "unrealized_pct": -2,
+        "unrealized_value": -2
+      },
+      {
+        "asset": "ASSET_E",
+        "side": "long",
+        "qty": 30,
+        "qty_available": 30,
+        "price": 3.0,
+        "mark_value": 90.0,
+        "group": "GROUP_2",
+        "session_change_pct": 0.0,
+        "unrealized_gain": true,
+        "unrealized_pct": 1,
+        "unrealized_value": 1
+      },
+      {
+        "asset": "ASSET_F",
+        "side": "long",
+        "qty": 20,
+        "qty_available": 20,
+        "price": 4.0,
+        "mark_value": 80.0,
+        "group": "GROUP_3",
+        "session_change_pct": 0.5,
+        "unrealized_gain": true,
+        "unrealized_pct": 3,
+        "unrealized_value": 2
+      },
+      {
+        "asset": "ASSET_G",
+        "side": "long",
+        "qty": 10,
+        "qty_available": 10,
+        "price": 5.0,
+        "mark_value": 50.0,
+        "group": "GROUP_3",
+        "unrealized_gain": false,
+        "unrealized_pct": -1,
+        "unrealized_value": -0.5
+      },
+      {
+        "asset": "ASSET_H",
+        "side": "long",
+        "qty": 20,
+        "qty_available": 20,
+        "price": 3.0,
+        "mark_value": 60.0,
+        "group": "GROUP_4",
+        "session_change_pct": -1.0,
+        "unrealized_gain": false,
+        "unrealized_pct": -20,
+        "unrealized_value": -15
+      },
+      {
+        "asset": "BUFFER_UNIT",
+        "side": "long",
+        "qty": 40,
+        "qty_available": 40,
+        "price": 1.0,
+        "mark_value": 40.0
+      }
+    ],
+    "available_buffer": 20.0,
+    "reduce_preference": [],
+    "open_activity_assets": [],
+    "sensitivity": {
+      "ASSET_A": 1.0,
+      "ASSET_C": 0.9,
+      "ASSET_D": 1.1,
+      "ASSET_E": 1.0,
+      "ASSET_F": 0.95,
+      "ASSET_G": 1.0,
+      "ASSET_H": 1.1,
+      "ASSET_I": 1.05,
+      "ASSET_J": 1.15
+    },
+    "pulse": {
+      "session_phase": "active",
+      "now": "2026-01-15T14:00:00Z",
+      "execution_cutoff": "2026-01-15T15:30:00Z",
+      "prior_phase": "pre",
+      "guard_gaps_pct": {
+        "ASSET_A": -0.4,
+        "ASSET_B": 0.2,
+        "ASSET_C": -2.6,
+        "ASSET_D": -0.1
+      },
+      "regime_inputs": {
+        "reference_age_days": 1,
+        "volatility_change_pct": 4,
+        "benchmark_change_pct": -1
+      },
+      "supplied_floor_pct": [
+        45,
+        10
+      ],
+      "reserve_ledger": {
+        "confirmed_net_reductions": 100.01,
+        "previous_reserved": 0,
+        "spent": 20,
+        "pending": 5,
+        "fees": 1
+      }
+    },
+    "pre_action_receipt": {
+      "gate_pass": true,
+      "overall_verdict": "PROCEED",
+      "generated_at": "2026-01-15T13:55:00Z"
+    }
+  }
+}
