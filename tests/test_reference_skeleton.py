@@ -317,3 +317,12 @@ def test_resource_mirror_parity_and_tier0_gates() -> None:
 
     assert validate_skills_directory(REPO_ROOT / "skills")["valid"] is True
     assert audit_tier0_repository_gates(REPO_ROOT)["valid"] is True
+
+
+def test_leading_and_empty_dot_segments_refused_in_config_loader() -> None:
+    import pytest
+    from patchwork_os.config_loader import parse_manual_kv_pairs
+
+    for bad in (".kind=pwned", "a..b=1", "a.=1", "..=1"):
+        with pytest.raises(ValueError, match="empty segment"):
+            parse_manual_kv_pairs([bad])

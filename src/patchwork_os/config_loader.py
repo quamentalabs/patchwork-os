@@ -72,9 +72,10 @@ def parse_scalar_or_json_value(raw: str) -> Any:
 
 def apply_dotted_override(target: Dict[str, Any], key_path: str, value: Any) -> None:
     """Apply a dotted key path (e.g. ``compliance.regime``) into ``target`` in-place."""
-    parts = [p.strip() for p in key_path.split(".") if p.strip()]
-    if not parts:
-        raise ValueError("Override key path must be non-empty")
+    raw_parts = [p.strip() for p in key_path.split(".")]
+    if not raw_parts or any(not p for p in raw_parts):
+        raise ValueError(f"Override key path contains empty segment: {key_path!r}")
+    parts = raw_parts
     cursor: Dict[str, Any] = target
     for part in parts[:-1]:
         existing = cursor.get(part)
