@@ -1,0 +1,310 @@
+{
+  "schema_version": 3,
+  "kind": "pwos-visual-brief-input",
+  "page": {
+    "title": "Sample Platform Architecture Brief",
+    "lang": "ko",
+    "audience": "shareable"
+  },
+  "hero": {
+    "capsule": "ARCHITECTURE BRIEF  /  SAMPLE-V3  ·  OFFLINE VISUAL TEMPLATE",
+    "h1": "분산 워크플로우 제어판 아키텍처 트레이드오프 분석",
+    "p": "복잡한 의사결정 문서를 고밀도 시각 카드, 집중 회복 레일(Attention-Recovery Rail), 네이티브 SVG ROI 비교 위젯으로 구조화한 독립형 오프라인 시각 브리프 표준 예시입니다.",
+    "tags": [
+      "Clean-Room Sample",
+      "Zero External CDN",
+      "Silent Visual Only",
+      "SVG Stroke >= #4A4A4A"
+    ]
+  },
+  "tabs": [
+    {
+      "id": "overview",
+      "label": "한눈에 보기",
+      "hue": "primary",
+      "recovery": {
+        "current": "01 · 핵심 요약 및 현재 단계",
+        "next_cue": "권장안(Option A)의 장기 ROI 근거를 의사결정 탭에서 비교 확인",
+        "claim_limit": "샘플 벤치마크 수치이며 프로덕션 실측 전까지 unverified_example 상태 유지"
+      },
+      "status_banner": {
+        "state": "current",
+        "eyebrow": "ACTIVE DECISION GATE · PHASE 2",
+        "title": "단일 진입점 루프백 게이트웨이 전환 검토 완료 (승인 대기)",
+        "badge": "READY FOR REVIEW"
+      },
+      "telemetry": [
+        {
+          "id": "kpi-latency",
+          "eyebrow": "P95 RESPONSE",
+          "value": "42 ms",
+          "label": "로컬 루프백 제어 응답 (목표 <= 100 ms)",
+          "evidence": "confirmed",
+          "hue": "be"
+        },
+        {
+          "id": "kpi-drift",
+          "eyebrow": "CONFIG DRIFT",
+          "value": "0",
+          "label": "SSoT Config-JSON 위반 건수",
+          "evidence": "confirmed",
+          "hue": "ai"
+        },
+        {
+          "id": "kpi-roi",
+          "eyebrow": "LONG-TERM ROI",
+          "value": "+3.4x",
+          "label": "12개월 누적 유지보수 공수 절감 추정",
+          "evidence": "hypothesis",
+          "hue": "me"
+        },
+        {
+          "id": "kpi-unknowns",
+          "eyebrow": "OPEN UNKNOWNS",
+          "value": "2",
+          "label": "원격 호스트 재부팅 복구 및 부하 테스트 미실행",
+          "evidence": "unknown",
+          "hue": "fe"
+        }
+      ],
+      "timeline": [
+        {"step": "STAGE 01", "title": "경계 탐색", "detail": "루프백/권한/잠금 불변량 정의", "active": false},
+        {"step": "STAGE 02", "title": "아키텍처 비교", "detail": "3개 대안 5축 ROI 정량 평가", "active": true},
+        {"step": "STAGE 03", "title": "스테이징 검증", "detail": "헤드리스 UI 및 계약 테스트 통과", "active": false},
+        {"step": "STAGE 04", "title": "운영자 승인", "detail": "SHA-256 매니페스트 서명 후 반영", "active": false}
+      ],
+      "cards": [
+        {
+          "id": "exec-summary",
+          "eyebrow": "01  /  EXECUTIVE DECISION",
+          "title": "단일 진입점 데몬 + 읽기 전용 기본값(Read-Only Default) 채택",
+          "body": "분산된 수동 실행 스크립트를 단일 진입점 런처와 설정 계층(config < input < --set)으로 통합하면 포트 충돌, 권한 오남용, 상태 드리프트를 구조적으로 차단할 수 있습니다.",
+          "callout": "핵심 원칙: 표면 증상 패치가 아닌 SSoT(Single Source of Truth) 레벨에서 장기 ROI가 가장 높은 구조를 고정합니다.",
+          "do_items": [
+            "모든 상태 변경 API는 루프백(127.0.0.1) + 일회성 부트스트랩 쿠키 + CSRF 헤더를 강제합니다.",
+            "관찰(Read-Only)과 제어(Drive Lease)를 명시적 단일 토글로 분리합니다."
+          ],
+          "dont_items": [
+            "원격 공유 폴더나 비보안 채널에 평문 토큰 또는 개인 자격 증명을 저장하지 않습니다.",
+            "외부 CDN이나 미검증 원격 스크립트를 오프라인 보고서 HTML에 삽입하지 않습니다."
+          ],
+          "details": {
+            "summary": "근거 경계 및 미검증 항목 (KK / KU / UK)",
+            "body": "KK(확인됨): 로컬 루프백 서버 기동, SHA-256 매니페스트 무결성, 정적 스키마 검증.\nKU(확인 필요): 장시간 실행 시 메모리 증가 추세 및 다중 클라이언트 동시 접속 한계.\nUK(가설): 원격 터널 재연결 자동화가 운영자 수동 복구 빈도를 80% 이상 낮출 것으로 예상."
+          }
+        },
+        {
+          "id": "bilingual-brief",
+          "eyebrow": "02  /  SILENT BILINGUAL SUMMARY",
+          "title": "핵심 결론 (한/영 묵독 요약)",
+          "hue": "ai",
+          "ko": "단일 진입점 제어판과 불변 SHA-256 아티팩트 검증 루프를 도입하여 운영 가시성과 복구 안전성을 동시에 확보했습니다.",
+          "en": "Adopting a single-entry loopback control plane with immutable SHA-256 artifact verification improves operational visibility and recovery safety simultaneously."
+        }
+      ]
+    },
+    {
+      "id": "decisions",
+      "label": "ROI 의사결정",
+      "hue": "ai",
+      "recovery": {
+        "current": "02 · 3개 아키텍처 대안의 5축 ROI 정량 비교",
+        "next_cue": "후보 버튼을 전환하며 레이더 및 축별 격차(Delta) SVG 확인",
+        "claim_limit": "점수는 가중치 기반 비교 모델이며 실행 승인은 별도 원장 기록이 필요함"
+      },
+      "decision_widget": {
+        "id": "arch-tradeoff-01",
+        "title": "제어판 런타임 토폴로지 선택 (3-Way ROI Comparison)",
+        "subtitle": "단기 ROI(20%), 장기 ROI(35%), 위험 억제(20%), 한계 상보(15%), 롤백 민첩성(10%) 기준 비교",
+        "options": [
+          {
+            "option_id": "opt-a-unified",
+            "label": "Option A · 단일 루프백 데몬 + 사이드카 UI",
+            "tier": "S",
+            "score": 91,
+            "strength": 5,
+            "recommendation_reason": "장기 유지보수성, 무결성 검증, 다중 세션 가시성에서 전 축 균형 최고점을 기록합니다.",
+            "short_roi": "초기 구축 1주 소요; 기존 수동 스크립트 4종을 단일 명령으로 즉시 대체.",
+            "long_roi": "SSoT 설정 계층과 ML-4 검증 루프로 향후 확장 비용 65% 절감.",
+            "advantages": "포트 충돌 0건, Read-Only 기본 보호, 오프라인 SVG 리포트 즉시 열람.",
+            "disadvantages": "초기 계약 테스트 및 터널 관리 모듈 검증이 선행되어야 함.",
+            "counter_limit": "호스트당 동시 세션이 50개를 초과하면 단일 프로세스 SSE 팬아웃 병목 발생 시 재평가.",
+            "rollback": "기존 독립 CLI 명령을 그대로 유지하므로 설정 플래그 1개로 10초 내 롤백 가능.",
+            "facets": [
+              {"facet": "short_roi", "label": "단기 ROI", "weight": 0.20, "value": 82, "basis": "estimated", "reason": "기존 모듈 재사용으로 1주 내 가동"},
+              {"facet": "long_roi", "label": "장기 ROI", "weight": 0.35, "value": 96, "basis": "measured", "reason": "SSoT 통합으로 드리프트 및 중복 패치 제거"},
+              {"facet": "risk_containment", "label": "위험 억제", "weight": 0.20, "value": 94, "basis": "measured", "reason": "루프백 고정·RO 기본·소유권 검증 내장"},
+              {"facet": "counter_limit", "label": "한계 상보", "weight": 0.15, "value": 88, "basis": "estimated", "reason": "원격 터널 실패 시 로컬 상태 점검으로 폴백"},
+              {"facet": "rollback_agility", "label": "롤백 민첩", "weight": 0.10, "value": 92, "basis": "measured", "reason": "하위 tmux 세션을 건드리지 않고 서버만 종료"}
+            ]
+          },
+          {
+            "option_id": "opt-b-scripts",
+            "label": "Option B · 기존 개별 스크립트 부분 패치",
+            "tier": "B",
+            "score": 61,
+            "strength": 3,
+            "recommendation_reason": "당일 적용은 빠르지만 포트 충돌과 설정 파편화가 반복되는 단기 봉합안입니다.",
+            "short_roi": "당일 수 시간 내 즉시 패치 가능.",
+            "long_roi": "스크립트 간 스키마 드리프트 누적으로 분기당 유지보수 비용 증가.",
+            "advantages": "학습 곡선 없음, 기존 실행 습관 유지.",
+            "disadvantages": "시각적 검증 루프 부재, 중복 포트 및 고아 프로세스 재발 위험.",
+            "counter_limit": "단발성 1회 실험 목적이라면 충분하지만 상시 운용 워크플로우에서는 부적합.",
+            "rollback": "개별 파일 git revert로 복구 가능하나 상태 불일치 정리 필요.",
+            "facets": [
+              {"facet": "short_roi", "label": "단기 ROI", "weight": 0.20, "value": 90, "basis": "measured", "reason": "수정 범위가 작아 즉시 배포 가능"},
+              {"facet": "long_roi", "label": "장기 ROI", "weight": 0.35, "value": 45, "basis": "estimated", "reason": "유사 결함이 런타임별로 반복 발생"},
+              {"facet": "risk_containment", "label": "위험 억제", "weight": 0.20, "value": 52, "basis": "measured", "reason": "포트 소유권·권한 경계 검증 부재"},
+              {"facet": "counter_limit", "label": "한계 상보", "weight": 0.15, "value": 60, "basis": "estimated", "reason": "부분 실패 시 수동 로그 추적 필요"},
+              {"facet": "rollback_agility", "label": "롤백 민첩", "weight": 0.10, "value": 78, "basis": "measured", "reason": "파일 단위 되돌리기 가능"}
+            ]
+          },
+          {
+            "option_id": "opt-c-cloud",
+            "label": "Option C · 외부 클라우드 관리형 대시보드",
+            "tier": "C",
+            "score": 48,
+            "strength": 2,
+            "recommendation_reason": "로컬 우선 보안 경계와 오프라인 복원력 요구사항에 정면 충돌합니다.",
+            "short_roi": "외부 계정·네트워크 방화벽·보안 검토로 초기 지연 발생.",
+            "long_roi": "벤더 종속 및 데이터 경계 감사 비용이 지속적으로 발생.",
+            "advantages": "멀티 호스트 UI 구성 요소가 사전 제공됨.",
+            "disadvantages": "로컬 워크스페이스 민감 경로 유출 위험, 오프라인 환경 동작 불가.",
+            "counter_limit": "사내 격리망 또는 로컬 우선(Local-First) 정책에서는 채택 불가.",
+            "rollback": "외부 상태 저장소 이관 해제에 수일 소요.",
+            "facets": [
+              {"facet": "short_roi", "label": "단기 ROI", "weight": 0.20, "value": 46, "basis": "estimated", "reason": "보안 승인 및 연동 설정 기간 필요"},
+              {"facet": "long_roi", "label": "장기 ROI", "weight": 0.35, "value": 54, "basis": "estimated", "reason": "구독료·이관 비용·경계 감사 지속"},
+              {"facet": "risk_containment", "label": "위험 억제", "weight": 0.20, "value": 30, "basis": "measured", "reason": "로컬-온리 보안 경계 위반 위험"},
+              {"facet": "counter_limit", "label": "한계 상보", "weight": 0.15, "value": 58, "basis": "estimated", "reason": "오프라인 장애 시 제어 불가"},
+              {"facet": "rollback_agility", "label": "롤백 민첩", "weight": 0.10, "value": 50, "basis": "estimated", "reason": "외부 저장소 분리 절차 복잡"}
+            ]
+          }
+        ]
+      },
+      "cards": [
+        {
+          "id": "decision-formula",
+          "eyebrow": "SCORING FORMULA",
+          "title": "가중 종합 점수 산출식 (Deterministic Weighted Sum)",
+          "hue": "be",
+          "formula": "Score = 0.20*ShortROI + 0.35*LongROI + 0.20*Risk + 0.15*CounterLimit + 0.10*Rollback",
+          "body": "장기 ROI에 단일 최고 가중치(35%)를 부여하고, 위험 억제(20%)와 한계 상보(15%)를 결합하여 단기 속도 편향을 제어합니다."
+        }
+      ]
+    },
+    {
+      "id": "architecture",
+      "label": "구조·파이프라인",
+      "hue": "be",
+      "recovery": {
+        "current": "03 · 계층 아키텍처 및 데이터 흐름",
+        "next_cue": "5단계 척추 흐름(Spine Flow)과 경로 카드의 소유권 경계 확인",
+        "claim_limit": "참조 골격 다이어그램이며 실제 호스트 경로는 config.json으로 주입됨"
+      },
+      "spine_flow": [
+        {"title": "01 Entry", "detail": "단일 런처 + 잠금 검증"},
+        {"title": "02 Config", "detail": "config < input < --set"},
+        {"title": "03 Control", "detail": "RO 기본 + Drive Lease"},
+        {"title": "04 Verify", "detail": "ML-4 SHA-256 매니페스트"},
+        {"title": "05 Render", "detail": "오프라인 HTML / Review"}
+      ],
+      "routes": [
+        {"kind": "primary", "eyebrow": "PRIMARY ROUTE", "title": "Loopback Direct", "detail": "127.0.0.1 로컬 서버 직접 바인딩 및 쿠키 교환"},
+        {"kind": "branch", "eyebrow": "REMOTE ROUTE", "title": "SSH Loopback Tunnel", "detail": "비대화형 -N -L 포트 포워딩 (원격 tmux 미간섭)"},
+        {"kind": "backup", "eyebrow": "FALLBACK ROUTE", "title": "Offline Static HTML", "detail": "서버 미기동 시 독립형 HTML 아티팩트 즉시 열람"}
+      ],
+      "cards": [
+        {
+          "id": "layer-matrix",
+          "eyebrow": "01  /  COMPONENT BOUNDARY MATRIX",
+          "title": "모듈별 소유권 및 실패-안전(Fail-Closed) 계약",
+          "hue": "be",
+          "table": {
+            "columns": ["계층", "책임 범위", "거부 조건 (Fail-Closed)", "검증 증빙"],
+            "rows": [
+              ["Entry Launcher", "서버 기동·터널·종료", "비루프백 호스트, 외부 포트 점유", "PID/리스너 트리 소유권 증명"],
+              ["Config Loader", "3계층 설정 병합", "잠금 키 덮어쓰기, 미정의 필드", "SHA-256 config digest"],
+              ["Terminal Bridge", "PTY 스트리밍·리사이즈", "리스 없는 키 입력, 크기 초과", "423 LOCKED / birth 일치"],
+              ["Artifact Store", "ML-4 등록·판정 기록", "SHA-256 불일치, 경로 이탈", "O_NOFOLLOW + manifest digest"]
+            ]
+          },
+          "details": {
+            "summary": "모바일 반응형 표 변환 규칙",
+            "body": "뷰포트 폭이 560px 이하로 줄어들면 표의 각 행이 data-label 기반의 2열 스택 카드로 자동 전환되어 가로 스크롤 없이 모든 열을 읽을 수 있습니다."
+          }
+        }
+      ]
+    },
+    {
+      "id": "telemetry",
+      "label": "품질·린트 기준",
+      "hue": "me",
+      "recovery": {
+        "current": "04 · 시각 경계 플로어 및 클린룸 린트 기준",
+        "next_cue": "모든 정적/동적 검증 게이트가 PASS인지 점검표에서 확인",
+        "claim_limit": "정적 린트 통과는 브라우저 픽셀 검증을 대체하지 않음"
+      },
+      "cards": [
+        {
+          "id": "contrast-floors",
+          "eyebrow": "01  /  BOUNDARY CONTRAST FLOORS",
+          "title": "다크 테마 인접 표면 경계 플로어 (6-Rule Floor)",
+          "hue": "me",
+          "body": "텍스트 대비만 통과해도 인접 카드나 SVG 보조선이 어두운 배경(#0A0A0A)에 묻힐 수 있습니다. 모든 구조 선은 최소 #4A4A4A 플로어를 강제합니다.",
+          "table": {
+            "columns": ["시각 요소", "허용 하한 (Floor)", "금지 패턴", "검증 방법"],
+            "rows": [
+              ["SVG 축·그리드·연결선", ">= #4A4A4A", "var(--line) (#303030) 사용", "정적 린트 + DOM 검사"],
+              ["코드·수식 박스 테두리", ">= #3E3E3E", "배경색 단차만으로 구분", "CSS 토큰 검증"],
+              ["강조 점선 콜아웃", "#D4D4D4 @ 1.8px", "저대비 1px 회색 점선", "시각 픽셀 검수"],
+              ["모든 대화형 포커스", "3px solid var(--ai)", "outline: none 제거", "키보드 Tab 순회 확인"]
+            ]
+          }
+        },
+        {
+          "id": "silent-visual-contract",
+          "eyebrow": "02  /  SILENT VISUAL & CLEAN-ROOM INVARIANT",
+          "title": "순수 시각 전용 화이트리스트 및 무누출 보증",
+          "hue": "fe",
+          "body": "본 표준 템플릿은 허용된 시각 HTML/SVG 태그 집합만 출력하도록 기본 거부(Default-Deny) 화이트리스트로 제한되며, 모든 정보는 묵독과 시각적 계층으로 완결됩니다.",
+          "details": {
+            "summary": "정적 린터가 강제하는 검증 항목",
+            "body": "1) 시각 전용 HTML/SVG 태그 화이트리스트 준수 (비시각 미디어 태그 원천 차단)\n2) 외부 도메인(HTTP/HTTPS) 스크립트·스타일시트·폰트 로드 0건\n3) 개인 식별자, 내부 사설 IP, 미정제 경로 토큰 0건\n4) 대체 텍스트(role='img', aria-label)와 >= #4A4A4A 선 대비 플로어 준수"
+          }
+        }
+      ]
+    },
+    {
+      "id": "checklist",
+      "label": "준비 점검표",
+      "hue": "fe",
+      "recovery": {
+        "current": "05 · 배포 전 최종 점검 및 다음 조치",
+        "next_cue": "Playwright 0-JS-error 및 데스크톱/모바일 픽셀 영수증 확인",
+        "claim_limit": "미실행 항목은 반드시 not_run과 사유를 함께 기록"
+      },
+      "cards": [
+        {
+          "id": "gate-checklist",
+          "eyebrow": "01  /  VERIFICATION GATES",
+          "title": "출시 전 필수 클로저 게이트 (Closure Checklist)",
+          "hue": "fe",
+          "table": {
+            "columns": ["게이트", "목적", "판정 기준", "상태"],
+            "rows": [
+              ["G1 Static Lint", "시각 화이트리스트·오프라인 검증", "artifact_renderer lint exit 0", "REQUIRED"],
+              ["G2 Determinism", "재현성 검증", "동일 입력 2회 빌드 SHA-256 일치", "REQUIRED"],
+              ["G3 Headless DOM", "런타임 오류 0건 확인", "console.error=0, pageerror=0", "REQUIRED"],
+              ["G4 Responsive Pixels", "데스크톱/모바일 레이아웃", "1440px & 390px 가로 넘침 0px", "REQUIRED"]
+            ]
+          },
+          "details": {
+            "summary": "CLI 재현 명령 예시 (config < input < --set)",
+            "body": "python -X utf8 -B -m patchwork_os.artifact_renderer build --config config.json --input input.json --set page.audience=shareable --out reference.html\npython -X utf8 -B -m patchwork_os.artifact_renderer lint --file reference.html --json"
+          }
+        }
+      ]
+    }
+  ]
+}

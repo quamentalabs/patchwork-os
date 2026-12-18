@@ -109,7 +109,7 @@ ITAR status, company authorization, upstream license clearance, complete isolati
 
 ## Bounded ambition brief (optional, explicit invocation)
 
-The skill catalog ships **40 core** skeleton procedures plus **1 optional** explicit-invocation procedure (`pwos-ambition`).
+The skill catalog ships **40 core** skeleton procedures plus **5 optional** explicit-invocation procedures (`pwos-ambition`, `pwos-cockpit-cmd`, `pwos-domain-cmd`, `pwos-artifact-render`, and `pwos-deploy-v3`).
 
 `pwos ambition` turns a task file you wrote into one reviewable JSON brief. It is opt-in: no other command invokes it, and it adds no hook, background process or permission. It reads only the files the task declares, prints one line of JSON to stdout and exits. It creates no workspace and does not construct or launch any runtime backend.
 

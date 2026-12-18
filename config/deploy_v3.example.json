@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-deploy-v3-config",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "security_locked_keys",
+    "require_distinct_families",
+    "require_full_evidence",
+    "reject_blank_placeholders",
+    "allow_self_validation",
+    "allowed_permissions",
+    "endpoints"
+  ],
+  "method_card_ref": "docs/patterns/example-methods-card.md",
+  "require_distinct_families": true,
+  "require_full_evidence": true,
+  "reject_blank_placeholders": true,
+  "allow_self_validation": false,
+  "cockpit_base_url": "http://127.0.0.1:41234",
+  "endpoints": {
+    "launch": "/api/launch",
+    "register": "/api/artifacts/register",
+    "artifacts": "/api/artifacts"
+  },
+  "default_host": "example-host",
+  "default_workspace": "worktree",
+  "default_permission": "workspace_auto",
+  "allowed_permissions": [
+    "standard",
+    "workspace_auto",
+    "bypass"
+  ],
+  "families": {
+    "family-a": {
+      "model": "example-model-a",
+      "effort": "high"
+    },
+    "family-b": {
+      "model": "example-model-b",
+      "effort": "high"
+    },
+    "family-c": {
+      "model": "example-model-c",
+      "effort": "high"
+    }
+  },
+  "report_filename": "review.report.json"
+}

@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-cockpit-entry-config",
+  "_doc": "Clean-room SSoT configuration for single-entry loopback Cockpit server and optional SSH tunnel daemon.",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "security_locked_keys",
+    "allowed_hosts"
+  ],
+  "allowed_hosts": [
+    "127.0.0.1",
+    "localhost"
+  ],
+  "defaults": {
+    "host": "127.0.0.1",
+    "port": 41234,
+    "ssh_target": "example-host",
+    "remote_hostname_casefold": "example-host",
+    "serve_dir": "/opt/example-cockpit",
+    "serve_config": "config/cockpit.example.json",
+    "serve_python": "/opt/example-venv/bin/python",
+    "serve_module": "patchwork_os.cockpit_server",
+    "state_dir": ".pwos-cockpit",
+    "open_browser": true,
+    "auto_start_server": true,
+    "auto_start_tunnel": true,
+    "timeout_s": 15
+  }
+}
