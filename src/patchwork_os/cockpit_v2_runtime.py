@@ -104,8 +104,35 @@ def load_config(
         raise CockpitRefusal("QUARRY_AXES_INVALID", f"weights sum {total}, axes {len(axes)}")
     if cfg["auth"]["mode"] not in ("strict", "trusted_loopback"):
         raise CockpitRefusal("AUTH_MODE_INVALID", str(cfg["auth"]["mode"]))
+    inbox_page_bounds(cfg["bus"])
+    port = cfg["server"].get("port")
+    if isinstance(port, bool) or not isinstance(port, int) or not 0 <= port <= 65535:
+        raise CockpitRefusal("PORT_INVALID", str(port))
+    state_dir = cfg["server"].get("state_dir")
+    if not isinstance(state_dir, str) or not state_dir.strip():
+        raise CockpitRefusal("STATE_DIR_INVALID", str(state_dir))
     re.compile(cfg["worktree"]["session_name_pattern"])
     return cfg
+
+
+def _positive_int(value: Any) -> Optional[int]:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        return None
+    return value
+
+
+def inbox_page_bounds(bus_cfg: Mapping[str, Any]) -> Tuple[int, int]:
+    """Return ``(default, max)`` inbox page sizes from the one ``bus`` config section.
+
+    ``inbox_page_default`` is the size used when a caller omits ``limit`` (Python API and
+    HTTP alike); it is capped at ``inbox_page_max`` so narrowing the maximum never turns an
+    omitted ``limit`` into a refusal.
+    """
+    page_max = _positive_int(bus_cfg.get("inbox_page_max"))
+    page_default = _positive_int(bus_cfg.get("inbox_page_default"))
+    if page_max is None or page_default is None:
+        raise CockpitRefusal("BUS_PAGE_INVALID", "inbox_page_default and inbox_page_max must be positive integers")
+    return min(page_default, page_max), page_max
 
 
 # ---------------------------------------------------------------------------
@@ -350,6 +377,7 @@ class Mailbox:
         self.clock = clock
         self.on_event = on_event or (lambda kind, data: None)
         self.operator = str(limits["operator_session"])
+        self.page_default, self.page_max = inbox_page_bounds(limits)
         self.sessions: Dict[str, Dict[str, Any]] = {self.operator: {"live": True, "token_sha256": None, "expires_at": None}}
         self.messages: Dict[str, Dict[str, Any]] = {}
         self.order: List[str] = []
@@ -411,9 +439,11 @@ class Mailbox:
     def unread_for(self, session_id: str) -> int:
         return sum(1 for mid in self.order if self.messages[mid]["to_id"] == session_id and mid not in self.acks)
 
-    def inbox(self, session_id: str, *, after: int = 0, limit: int = 20,
+    def inbox(self, session_id: str, *, after: int = 0, limit: Optional[int] = None,
               requester: Optional[str] = None) -> Dict[str, Any]:
-        if not (1 <= int(limit) <= int(self.limits["inbox_page_max"])) or int(after) < 0:
+        """One inbox page; an omitted ``limit`` uses the configured ``inbox_page_default``."""
+        limit = self.page_default if limit is None else limit
+        if not (1 <= int(limit) <= self.page_max) or int(after) < 0:
             raise CockpitRefusal("QUERY_INVALID", status=400)
         if requester is not None and requester not in (self.operator, session_id):
             raise CockpitRefusal("FORBIDDEN", status=403)
@@ -1384,7 +1414,7 @@ def make_handler(runtime: CockpitRuntime) -> type:
                 raise CockpitRefusal("QUERY_INVALID", status=400)
             try:
                 after = int(query.get("after", ["0"])[0])
-                limit = int(query.get("limit", ["20"])[0])
+                limit = int(query["limit"][0]) if "limit" in query else None
             except ValueError:
                 raise CockpitRefusal("QUERY_INVALID", status=400) from None
             kind, who, _ = principal

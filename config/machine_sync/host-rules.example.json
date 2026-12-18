@@ -8,18 +8,69 @@
   },
   "rules": [
     {
+      "id": "query-before-absence",
+      "title": "Query the record before declaring anything absent",
+      "body": "Run the lookup first; an empty result from an executed query is evidence, an unrun query is not.",
+      "unreached": "Claims made without naming the record that was queried.",
+      "enforcement": {
+        "cc": "stated",
+        "codex": "stated",
+        "agy": "stated",
+        "kiro": "stated",
+        "muse": "stated"
+      }
+    },
+    {
       "id": "evidence-before-claims",
       "title": "Report unexecuted checks as not_run",
       "body": "Bind every verified claim to an observed file, line, hash or command output.",
       "unreached": "Natural-language claims outside a checked report.",
-      "enforcement": {"cc": "lint", "codex": "lint", "agy": "stated", "kiro": "stated", "muse": "stated"}
+      "enforcement": {
+        "cc": "lint",
+        "codex": "lint",
+        "agy": "stated",
+        "kiro": "stated",
+        "muse": "stated"
+      }
+    },
+    {
+      "id": "fix-at-source",
+      "title": "Fix a defect at its single source of truth",
+      "body": "Change the canonical source and re-project it before adding any downstream workaround.",
+      "unreached": "Projected copies edited by hand outside the managed block.",
+      "enforcement": {
+        "cc": "stated",
+        "codex": "stated",
+        "agy": "stated",
+        "kiro": "stated",
+        "muse": "stated"
+      }
     },
     {
       "id": "settings-pin",
       "title": "Keep tracked project settings empty",
       "body": "Place opt-in overrides in an untracked local settings file.",
       "unreached": "Settings outside this repository.",
-      "enforcement": {"cc": "lint", "codex": "stated", "agy": "stated", "kiro": "stated", "muse": "stated"}
+      "enforcement": {
+        "cc": "lint",
+        "codex": "stated",
+        "agy": "stated",
+        "kiro": "stated",
+        "muse": "stated"
+      }
+    },
+    {
+      "id": "runtime-state-untracked",
+      "title": "Keep runtime state out of tracked files",
+      "body": "Runtime state lives under an ignored state directory; configuration lives in JSON layers (config-json < input-json < --set key=value).",
+      "unreached": "Files written by external processes.",
+      "enforcement": {
+        "cc": "stated",
+        "codex": "stated",
+        "agy": "stated",
+        "kiro": "stated",
+        "muse": "stated"
+      }
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "kind": "pwos-zero-hardcoding-lint-config",
-  "_doc": "Anti-hardcoding and runtime-prefixed hook sprawl lint. Every suppression carries a reason; cli_scope lists the skeleton CLIs that must expose --config-json, --input-json and --set.",
+  "_doc": "Anti-hardcoding and runtime-prefixed hook sprawl lint. Every suppression carries a reason; cli_scope lists the nine delegated skeleton CLIs that must expose --config-json, --input-json and --set and resolve them through resolve_locked_config. Roots not listed in optional_roots are required: a missing or empty required root is a finding, never a clean result.",
   "security_locked_keys": [
     "schema_version",
     "kind",
@@ -10,6 +10,7 @@
   "repo_root": ".",
   "hardcode": {
     "source_roots": ["src/patchwork_os"],
+    "optional_roots": [],
     "exclude_dirs": ["__pycache__", "resources", "assets"],
     "safe_hosts": ["localhost", "www.w3.org"],
     "posix_roots": ["home", "Users", "mnt", "opt", "srv", "var", "tmp", "etc", "root", "Volumes", "media"],
@@ -18,8 +19,11 @@
       "src/patchwork_os/decision_cmd_engine.py",
       "src/patchwork_os/machine_sync.py",
       "src/patchwork_os/code_graph.py",
+      "src/patchwork_os/tranche_binpack.py",
+      "src/patchwork_os/self_evolution_calibrator.py",
       "src/patchwork_os/self_evolution_loop.py",
-      "src/patchwork_os/zero_hardcoding_lint.py"
+      "src/patchwork_os/zero_hardcoding_lint.py",
+      "src/patchwork_os/resource_mirror.py"
     ],
     "allow": [
       {
@@ -31,6 +35,7 @@
   },
   "hook_sprawl": {
     "hook_roots": [".claude/helpers", "scripts/hooks", "hooks"],
+    "optional_roots": ["scripts/hooks", "hooks"],
     "hook_suffixes": [".py", ".sh", ".ps1", ".js", ".cjs", ".mjs"],
     "runtime_prefixes": ["cc", "claude", "codex", "agy", "gemini", "kiro", "muse"],
     "max_runtime_copies": 1,

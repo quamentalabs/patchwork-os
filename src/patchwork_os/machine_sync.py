@@ -22,10 +22,17 @@ Five comparison surfaces (each yields ``PROJECTION_ABSENT``, ``PROJECTION_DRIFT`
 ``mcp``          normalized ``{server: {command, args, env_keys}}`` per runtime equals the
                  neutral catalog (secrets never compared: only env *key names*).
 
-Modes: ``audit`` (read-only, exit 0), ``verify-parity`` (exit 0 in sync, 1 drift),
+Modes: ``audit`` (read-only, exit 0), ``verify-parity`` (exit 0 only when every active
+surface and every runtime was measured and in sync; 1 on drift or incomplete measurement),
 ``sync`` (dry-run unless ``--set execute=true``; writes temp file + ``os.replace``
 after a ``.bak-<utc>`` backup).  Refusals exit 2.  A surface that could not be
-measured is reported as ``{"status": "not_run", "blocked_by": <reason>}``, never ok.
+measured is reported as ``{"status": "not_run", "blocked_by": <reason>}``, never ok, and it
+makes the top-level ``parity_status`` ``not_measured`` (or ``drifted``) - never ``in_sync``.
+
+One active-surface list (:func:`active_surfaces`) gates ``resolve-plan``, :func:`probe` and
+:func:`plan_sync`: an inactive surface's source is never read and never planned.  Managed
+host-rule blocks are spliced on the raw text, so CRLF or mixed line endings outside the
+markers survive byte for byte.
 """
 from __future__ import annotations
 
@@ -97,6 +104,22 @@ def normalize_newlines(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
+def read_raw_text(path: Path) -> str:
+    """Decode a file without newline translation (``read_text`` would turn CRLF into LF)."""
+    return path.read_bytes().decode("utf-8")
+
+
+def active_surfaces(cfg: Mapping[str, Any]) -> List[str]:
+    """The single active-surface list shared by resolve-plan, probe and plan_sync (canonical order)."""
+    raw = cfg.get("surfaces", list(SURFACES))
+    if not isinstance(raw, list) or not raw or not all(isinstance(x, str) for x in raw):
+        raise SyncRefusal("SURFACES_INVALID", "surfaces must be a non-empty list of surface names")
+    unknown = sorted(set(raw) - set(SURFACES))
+    if unknown:
+        raise SyncRefusal("SURFACE_UNKNOWN", ",".join(unknown))
+    return [name for name in SURFACES if name in set(raw)]
+
+
 # ---------------------------------------------------------------------------
 # Surface 1: host-rule managed blocks
 # ---------------------------------------------------------------------------
@@ -125,8 +148,21 @@ def classify_existing(text: str, markers: Mapping[str, str]) -> str:
     return "malformed"
 
 
+def _block_newline(existing: str, start: int) -> str:
+    """Line ending used by the existing managed block (the one ending its BEGIN line)."""
+    nl = existing.find("\n", start)
+    return "\r\n" if nl > start and existing[nl - 1] == "\r" else "\n"
+
+
 def splice_block(existing: str, block: str, markers: Mapping[str, str]) -> Tuple[str, str]:
-    """Return (action, new_text); everything outside the managed markers is preserved."""
+    """Return (action, new_text); every byte outside the managed markers is preserved verbatim.
+
+    ``existing`` must be the raw text (see :func:`read_raw_text`).  The managed region runs from the
+    first byte of the BEGIN marker to the last byte of the END marker; whatever follows the END
+    marker (CRLF, LF or nothing at end of file) belongs to the owner and is kept.  Lines inside the
+    block use the line ending the existing BEGIN line already uses, so a CRLF file stays CRLF and
+    re-planning after a write is ``unchanged``.
+    """
     if not existing:
         return "create", block
     state = classify_existing(existing, markers)
@@ -136,9 +172,10 @@ def splice_block(existing: str, block: str, markers: Mapping[str, str]) -> Tuple
         return "refuse_malformed", existing
     start = existing.index(markers["begin"])
     end = existing.index(markers["end"]) + len(markers["end"])
-    if existing[end:end + 1] == "\n":
-        end += 1
-    new_text = existing[:start] + block + existing[end:]
+    body = block[:-1] if block.endswith("\n") else block
+    nl = _block_newline(existing, start)
+    rendered = body if nl == "\n" else body.replace("\n", nl)
+    new_text = existing[:start] + rendered + existing[end:]
     return ("unchanged" if new_text == existing else "replace"), new_text
 
 
@@ -293,35 +330,48 @@ def _runtime_paths(cfg: Mapping[str, Any], home: Optional[Path]) -> Dict[str, Di
 
 
 def probe(cfg: Mapping[str, Any], *, home: Optional[Path] = None) -> Dict[str, Any]:
-    """Read-only measurement of every enabled surface for every runtime."""
+    """Read-only measurement of every active surface for every runtime.
+
+    Measurement completeness is tracked per surface and per runtime, separately from drift: any
+    ``not_run`` entry makes ``parity_status`` ``not_measured`` (or ``drifted`` when drift was also
+    seen), so a missing source can never be reported as ``in_sync``.
+    """
     repo_root = Path(cfg.get("repo_root", "."))
+    enabled = active_surfaces(cfg)
     paths = _runtime_paths(cfg, home)
     runtimes: List[str] = list(cfg["runtimes"])
     sources = cfg["sources"]
     markers = cfg["host_rules"]["markers"]
-    enabled = set(cfg.get("surfaces", SURFACES))
     surfaces: Dict[str, Any] = {}
     drift: List[str] = []
+    not_measured: List[str] = []
 
     def load_source(key: str) -> Optional[Any]:
         p = repo_root / sources[key]
         return _read_json(p) if p.is_file() else None
 
+    def skip(surface: str, reason: str, runtime: Optional[str] = None) -> Dict[str, Any]:
+        not_measured.append(f"{surface}:{runtime}:{reason}" if runtime else f"{surface}:{reason}")
+        return {"status": "not_run", "blocked_by": reason}
+
     if "host_rules" in enabled:
         src = load_source("host_rules")
         if src is None:
-            surfaces["host_rules"] = {"status": "not_run", "blocked_by": "host_rule_source_missing"}
+            surfaces["host_rules"] = skip("host_rules", "host_rule_source_missing")
         elif not src.get("rules") or not runtimes:
             raise SyncRefusal("SOURCE_HAS_NO_RULES" if not src.get("rules") else "SOURCE_HAS_NO_RUNTIMES")
         else:
-            per: Dict[str, str] = {}
+            per: Dict[str, Any] = {}
             for rt in runtimes:
                 target = paths[rt].get("instructions")
                 block = render_host_rule_block(src, rt, markers)
-                if target is None or not target.is_file():
+                if target is None:
+                    per[rt] = skip("host_rules", "runtime_has_no_instructions_target", rt)
+                    continue
+                if not target.is_file():
                     per[rt] = "PROJECTION_ABSENT"
                 else:
-                    action, _ = splice_block(normalize_newlines(target.read_text(encoding="utf-8")), block, markers)
+                    action, _ = splice_block(read_raw_text(target), block, markers)
                     per[rt] = {"unchanged": "ok", "replace": "PROJECTION_DRIFT"}.get(action, "PROJECTION_UNMANAGED")
                 if per[rt] != "ok":
                     drift.append(f"host_rules:{per[rt]}:{rt}")
@@ -335,9 +385,12 @@ def probe(cfg: Mapping[str, Any], *, home: Optional[Path] = None) -> Dict[str, A
             required = contract.get(rt)
             target = paths[rt].get("settings")
             if required is None:
-                per[rt] = {"status": "not_run", "blocked_by": "no_statusline_contract"}
+                per[rt] = skip("statusline", "no_statusline_contract", rt)
                 continue
-            if target is None or not target.is_file():
+            if target is None:
+                per[rt] = skip("statusline", "runtime_has_no_settings_target", rt)
+                continue
+            if not target.is_file():
                 per[rt] = {"ok": False, "missing": ["<settings file>"]}
             else:
                 missing = nested_mismatches(_read_json(target), required)
@@ -349,16 +402,19 @@ def probe(cfg: Mapping[str, Any], *, home: Optional[Path] = None) -> Dict[str, A
     if "hooks" in enabled:
         registry = load_source("hook_registry")
         if registry is None:
-            surfaces["hooks"] = {"status": "not_run", "blocked_by": "hook_registry_missing"}
+            surfaces["hooks"] = skip("hooks", "hook_registry_missing")
         else:
             per = {}
             for rt in runtimes:
                 target = paths[rt].get("hooks")
                 expected = render_hook_projection(registry, rt)
-                if target is None or not target.is_file():
+                if target is None:
+                    per[rt] = skip("hooks", "runtime_has_no_hooks_target", rt)
+                    continue
+                if not target.is_file():
                     per[rt] = "PROJECTION_ABSENT"
                 else:
-                    per[rt] = "ok" if normalize_newlines(target.read_text(encoding="utf-8")) == expected else "PROJECTION_DRIFT"
+                    per[rt] = "ok" if normalize_newlines(read_raw_text(target)) == expected else "PROJECTION_DRIFT"
                 if per[rt] != "ok":
                     drift.append(f"hooks:{per[rt]}:{rt}")
             gaps = required_policy_gaps(registry, runtimes)
@@ -368,7 +424,7 @@ def probe(cfg: Mapping[str, Any], *, home: Optional[Path] = None) -> Dict[str, A
     if "skills" in enabled:
         canonical_root = repo_root / sources["skills_root"]
         if not canonical_root.is_dir():
-            surfaces["skills"] = {"status": "not_run", "blocked_by": "skills_root_missing"}
+            surfaces["skills"] = skip("skills", "skills_root_missing")
         else:
             canonical = {p.name: skill_package_digest(p, **cfg.get("skill_limits", {}))["digest"]
                          for p in sorted(canonical_root.iterdir()) if p.is_dir() and not p.is_symlink()}
@@ -376,7 +432,7 @@ def probe(cfg: Mapping[str, Any], *, home: Optional[Path] = None) -> Dict[str, A
             for rt in runtimes:
                 root = paths[rt].get("skills")
                 if root is None:
-                    per[rt] = {"status": "not_run", "blocked_by": "runtime_has_no_skill_root"}
+                    per[rt] = skip("skills", "runtime_has_no_skill_root", rt)
                     continue
                 missing, drifted, orphaned = [], [], []
                 for name, digest in canonical.items():
@@ -395,25 +451,33 @@ def probe(cfg: Mapping[str, Any], *, home: Optional[Path] = None) -> Dict[str, A
     if "mcp" in enabled:
         catalog_doc = load_source("mcp_catalog")
         if catalog_doc is None:
-            surfaces["mcp"] = {"status": "not_run", "blocked_by": "mcp_catalog_missing"}
+            surfaces["mcp"] = skip("mcp", "mcp_catalog_missing")
         else:
             catalog = normalize_mcp_servers(catalog_doc)
             per = {}
             for rt in runtimes:
                 target = paths[rt].get("mcp")
                 if target is None:
-                    per[rt] = {"status": "not_run", "blocked_by": "runtime_has_no_mcp_target"}
+                    per[rt] = skip("mcp", "runtime_has_no_mcp_target", rt)
                     continue
                 if not target.is_file():
                     per[rt] = "PROJECTION_ABSENT"
                 else:
                     key = cfg["runtime_targets"][rt].get("mcp_servers_key", "mcpServers")
                     per[rt] = "ok" if normalize_mcp_servers(_read_json(target), key) == catalog else "PROJECTION_DRIFT"
-                if per[rt] not in ("ok",) and not isinstance(per[rt], dict):
+                if per[rt] != "ok":
                     drift.append(f"mcp:{per[rt]}:{rt}")
             surfaces["mcp"] = {"status": "measured", "runtimes": per}
 
-    return {"parity_status": "in_sync" if not drift else "drifted", "drift_reasons": drift, "surfaces": surfaces}
+    for name, result in surfaces.items():
+        partial = any(isinstance(v, dict) and v.get("status") == "not_run" for v in (result.get("runtimes") or {}).values())
+        if result.get("status") == "measured" and partial:
+            result["status"] = "partially_measured"
+    complete = not not_measured
+    status = "drifted" if drift else ("in_sync" if complete else "not_measured")
+    return {"parity_status": status, "drift_reasons": drift, "surfaces": surfaces,
+            "measurement": {"complete": complete, "active_surfaces": enabled, "not_measured": not_measured,
+                            "per_surface": {name: result["status"] for name, result in surfaces.items()}}}
 
 
 # ---------------------------------------------------------------------------
@@ -428,7 +492,7 @@ def _atomic_write(target: Path, text: str, stamp: str) -> Optional[str]:
         backup_path.write_bytes(target.read_bytes())
         backup = backup_path.name
     tmp = target.with_name(f".{target.name}.tmp-{os.getpid()}")
-    tmp.write_text(text, encoding="utf-8", newline="\n")
+    tmp.write_bytes(text.encode("utf-8"))  # bytes as planned: no newline translation on any OS
     os.replace(tmp, target)
     return backup
 
@@ -436,33 +500,39 @@ def _atomic_write(target: Path, text: str, stamp: str) -> Optional[str]:
 def plan_sync(cfg: Mapping[str, Any], *, home: Optional[Path] = None) -> List[Dict[str, Any]]:
     """Compute host-rule, hook, statusline and MCP writes; refusals are reported per target, never forced.
 
-    Skill packages are measured by :func:`probe` but never copied here: a package copy is a
-    distribution decision owned by the operator, so drift is reported, not auto-resolved.
+    Only :func:`active_surfaces` are planned and only their sources are read.  Skill packages are
+    measured by :func:`probe` but never copied here: a package copy is a distribution decision owned
+    by the operator, so drift is reported, not auto-resolved.
     """
     repo_root = Path(cfg.get("repo_root", "."))
+    enabled = set(active_surfaces(cfg))
     paths = _runtime_paths(cfg, home)
     markers = cfg["host_rules"]["markers"]
     actions: List[Dict[str, Any]] = []
-    rules_path = repo_root / cfg["sources"]["host_rules"]
-    registry_path = repo_root / cfg["sources"]["hook_registry"]
-    rules = _read_json(rules_path) if rules_path.is_file() else None
-    registry = _read_json(registry_path) if registry_path.is_file() else None
-    catalog_path = repo_root / cfg["sources"]["mcp_catalog"]
-    catalog_doc = _read_json(catalog_path) if catalog_path.is_file() else None
+
+    def source(key: str, surface: str) -> Optional[Any]:
+        if surface not in enabled:
+            return None
+        path = repo_root / cfg["sources"][key]
+        return _read_json(path) if path.is_file() else None
+
+    rules = source("host_rules", "host_rules")
+    registry = source("hook_registry", "hooks")
+    catalog_doc = source("mcp_catalog", "mcp")
     for rt in cfg["runtimes"]:
         if rules is not None and paths[rt].get("instructions") is not None:
             target = paths[rt]["instructions"]
-            existing = normalize_newlines(target.read_text(encoding="utf-8")) if target.is_file() else ""
+            existing = read_raw_text(target) if target.is_file() else ""
             action, text = splice_block(existing, render_host_rule_block(rules, rt, markers), markers)
             actions.append({"surface": "host_rules", "runtime": rt, "target": target, "action": action, "text": text})
         if registry is not None and paths[rt].get("hooks") is not None:
             target = paths[rt]["hooks"]
             text = render_hook_projection(registry, rt)
-            current = normalize_newlines(target.read_text(encoding="utf-8")) if target.is_file() else None
+            current = normalize_newlines(read_raw_text(target)) if target.is_file() else None
             action = "create" if current is None else ("unchanged" if current == text else "replace")
             actions.append({"surface": "hooks", "runtime": rt, "target": target, "action": action, "text": text})
         settings_target = paths[rt].get("settings")
-        required = cfg.get("statusline", {}).get(rt)
+        required = cfg.get("statusline", {}).get(rt) if "statusline" in enabled else None
         if required is not None and settings_target is not None:
             current_doc = _read_json(settings_target) if settings_target.is_file() else {}
             merged = _merge_required(current_doc, required)
@@ -555,13 +625,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                    "authority": cfg["authority"], "os_name": os.name,
                                    "config_sha256": cfg["_config_provenance"]["effective_sha256"]}
         code = 0
+        surfaces = active_surfaces(cfg)
         if args.command == "resolve-plan":
             receipt["runtimes"] = sorted(cfg["runtimes"])
-            receipt["surfaces"] = sorted(cfg.get("surfaces", SURFACES))
+            receipt["surfaces"] = surfaces
         elif args.command in ("audit", "verify-parity"):
             receipt.update(probe(cfg, home=home))
             if args.command == "verify-parity" and receipt["parity_status"] != "in_sync":
-                code = 1
+                code = 1  # drifted OR not fully measured: fail closed
         else:
             execute = cfg.get("execute") is True
             receipt["dry_run"] = not execute

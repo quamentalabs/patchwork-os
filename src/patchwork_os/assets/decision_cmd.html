@@ -25,6 +25,8 @@
   .legend i { display:inline-block; width:10px; height:10px; margin-right:4px; border-radius:2px; }
   .muted { color:var(--muted); }
   .full { grid-column:1 / -1; }
+  textarea { width:100%; min-height:7em; background:var(--bg); color:var(--ink); border:1px solid var(--edge); font:12px/1.4 monospace; }
+  button[disabled] { opacity:0.5; cursor:not-allowed; }
   @media (max-width: 900px) { main { grid-template-columns:1fr; } }
 </style>
 </head>
@@ -55,6 +57,14 @@
   <section>
     <h2>Consensus (no silent reweight)</h2>
     <table id="consensus"><thead><tr><th>Asset</th><th>Score</th><th>Confidence</th><th>Missing</th><th>Excluded</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section class="full">
+    <h2>Selection export (input-json for <code>pwos decision-cmd select</code>)</h2>
+    <p id="export-status" class="muted"></p>
+    <label for="export-option">Option</label>
+    <select id="export-option"></select>
+    <button id="export-build" type="button" disabled>Build selection JSON</button>
+    <textarea id="export-out" readonly aria-label="Selection JSON"></textarea>
   </section>
 </main>
 <script type="application/json" id="pwos-decision-data">{}</script>
@@ -120,6 +130,49 @@
     cell(tr, (r.missing || []).join(", "));
     cell(tr, (r.exclusions || []).map(function (e) { return e.source + ":" + e.reason; }).join(", "));
     body("consensus").appendChild(tr);
+  });
+
+  // A selection may only be exported for a proposal that the CLI persisted to proposals.jsonl.
+  // A preview (plan run without ledger.dir) has no proposal row, so the CLI would refuse it anyway.
+  function exportGate(d) {
+    var p = d.persistence || {};
+    var b = d.bundle || {};
+    var hex64 = /^[0-9a-f]{64}$/;
+    if (d.authority !== "plan_only" || b.authority !== "plan_only") { return { ok: false, reason: "AUTHORITY_PLAN_ONLY_REQUIRED" }; }
+    if (p.persisted !== true || p.mode !== "persisted_proposal") { return { ok: false, reason: "PREVIEW_NOT_PERSISTED" }; }
+    if (!hex64.test(String(p.proposal_row_sha256 || ""))) { return { ok: false, reason: "PROPOSAL_ROW_MISSING" }; }
+    if (!hex64.test(String(b.proposal_sha256 || "")) || p.proposal_sha256 !== b.proposal_sha256 || p.bundle_id !== b.bundle_id) {
+      return { ok: false, reason: "PERSISTENCE_BINDING_MISMATCH" };
+    }
+    return { ok: true, reason: null };
+  }
+  function selectionDoc(d, optionId) {
+    var gate = exportGate(d);
+    var b = d.bundle || {};
+    var opt = (b.options || []).filter(function (o) { return o.option_id === optionId && o.selectable === true; })[0];
+    if (!gate.ok || !opt) { return null; }
+    return { selection: { bundle_id: b.bundle_id, revision: b.revision, proposal_sha256: b.proposal_sha256,
+                          option_id: opt.option_id, actor: "operator" } };
+  }
+  var gate = exportGate(data);
+  var picker = document.getElementById("export-option");
+  var build = document.getElementById("export-build");
+  var outBox = document.getElementById("export-out");
+  bundle.options.filter(function (o) { return o.selectable === true; }).forEach(function (o) {
+    var item = document.createElement("option");
+    item.value = o.option_id; item.textContent = o.option_id;
+    if (o.option_id === bundle.recommended_option_id) { item.selected = true; }
+    picker.appendChild(item);
+  });
+  picker.value = bundle.recommended_option_id || "";
+  build.disabled = !gate.ok;
+  picker.disabled = !gate.ok;
+  document.getElementById("export-status").textContent = gate.ok
+    ? "persisted proposal row " + String(data.persistence.proposal_row_sha256).slice(0, 12) + " - selection export enabled"
+    : "export refused: " + gate.reason + " (re-run plan or render-html with --set ledger.dir=<dir>)";
+  build.addEventListener("click", function () {
+    var doc = selectionDoc(data, picker.value);
+    outBox.value = doc ? JSON.stringify(doc, null, 2) : "";
   });
 
   var svg = document.getElementById("radar");

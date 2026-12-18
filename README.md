@@ -177,24 +177,28 @@ The project is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE)), wit
 
 ## Skeleton Subsystems (`config-json < input-json < --set`)
 
-Eight pure-stdlib subsystems share one configuration contract
+Nine pure-stdlib subsystems share one configuration contract
 (`patchwork_os.config_loader.resolve_locked_config`): an example config under
 `config/`, an optional input-json overlay, and repeatable `--set dotted.key=value`
-overrides. `security_locked_keys` refuse every overlay, side effects default to
-dry-run, and exit codes are 0 (ok), 1 (findings or drift) and 2 (refused). Each
-subsystem is reachable as `pwos <name> ...` and has its own test file.
+overrides. Every one of them requires `--config-json`, refuses an unknown top-level
+`--set` key with `UNKNOWN_SCHEMA_KEY`, and `security_locked_keys` refuse every overlay;
+side effects default to dry-run, and exit codes are 0 (ok), 1 (findings or drift) and
+2 (refused). The rows below are the `DELEGATED_COMMANDS` registry in
+`src/patchwork_os/cli.py`, in registry order; each subsystem is reachable as
+`pwos <name> ...` and has the dedicated test module named in its row
+(`tests/test_readme_registry.py` keeps this table, the registry and the test files in step).
 
-| Command | Module | What it does |
-|---|---|---|
-| `pwos cockpit-v2` | `cockpit_v2_runtime.py` + `assets/cockpit_v2.html` | Loopback-only HTTP/SSE control plane: pull-only hash-chained mailbox, live-pane worktree ownership guard, 5-axis ROI radar decision surface, surface registry, cross-OS keybinding contract, hybrid DOM + visual verification |
-| `pwos decision-cmd` | `decision_cmd_engine.py` + `assets/decision_cmd.html` | Domain-agnostic N-source consensus, 5-strategy radar selector, pulse regime ratchet and append-only `decisions.jsonl` with `authority: plan_only` |
-| `pwos tranche-binpack` | `tranche_binpack.py` | Risk-capped capacity pool and paired N-tranche reduce-then-allocate planner |
-| `pwos calibrator` | `self_evolution_calibrator.py` | Bounded closed-loop parameter calibration that emits proposals only |
-| `pwos machine-sync` | `machine_sync.py` | OS and machine agnostic 5-runtime parity of host rules, statusline/HUD, hooks, skills and MCP |
-| `pwos code-graph` | `code_graph.py` | SQLite WAL + FTS5 symbol and plain-Markdown link graph |
-| `pwos self-evolution` | `self_evolution_loop.py` | RuntimeAcceptance / LearningAcceptance / FRR evidence verifier with bound receipts |
-| `pwos zero-hardcoding-lint` | `zero_hardcoding_lint.py` | Anti-hardcoding and runtime-prefixed hook sprawl lint |
-| `pwos resource-mirror` | `resource_mirror.py` | Byte-parity check and sync of the packaged `resources/` mirror |
+| Command | Module | Config | Test module | What it does |
+|---|---|---|---|---|
+| `pwos cockpit-v2` | `cockpit_v2_runtime.py` + `assets/cockpit_v2.html` | `config/cockpit_v2.example.json` | `tests/test_cockpit_v2_runtime.py` | Loopback-only HTTP/SSE control plane: pull-only hash-chained mailbox, live-pane worktree ownership guard, 5-axis ROI radar decision surface, surface registry, cross-OS keybinding contract, hybrid DOM + visual verification |
+| `pwos decision-cmd` | `decision_cmd_engine.py` + `assets/decision_cmd.html` | `config/decision_cmd.example.json` | `tests/test_decision_cmd_engine.py` | Domain-agnostic N-source consensus, 5-strategy radar selector checked on final post-adjustment amounts, session-bound pulse regime ratchet and append-only `decisions.jsonl` with `authority: plan_only` |
+| `pwos tranche-binpack` | `tranche_binpack.py` | `config/decision_cmd.example.json` | `tests/test_tranche_binpack.py` | Risk-capped capacity pool and paired N-tranche reduce-then-allocate planner with one final-amount verifier |
+| `pwos calibrator` | `self_evolution_calibrator.py` | `config/decision_cmd.example.json` | `tests/test_self_evolution_calibrator.py` | Bounded closed-loop parameter calibration that emits proposals only |
+| `pwos machine-sync` | `machine_sync.py` | `config/machine_sync.example.json` | `tests/test_machine_sync.py` | OS and machine agnostic 5-runtime parity of host rules, statusline/HUD, hooks, skills and MCP |
+| `pwos code-graph` | `code_graph.py` | `config/code_graph.example.json` | `tests/test_code_graph.py` | SQLite WAL + FTS5 symbol and plain-Markdown link graph |
+| `pwos self-evolution` | `self_evolution_loop.py` | `config/self_evolution_loop.example.json` | `tests/test_self_evolution_loop.py` | RuntimeAcceptance / LearningAcceptance / FRR evidence verifier with bound receipts |
+| `pwos zero-hardcoding-lint` | `zero_hardcoding_lint.py` | `config/zero_hardcoding_lint.example.json` | `tests/test_zero_hardcoding_lint.py` | Anti-hardcoding, single-resolver and runtime-prefixed hook sprawl lint with scope completeness |
+| `pwos resource-mirror` | `resource_mirror.py` | `config/resource_mirror.example.json` | `tests/test_resource_mirror.py` | Byte-parity check and sync of the packaged `resources/` mirror with required-scope checks |
 
 The shared append-only ledger lives in `hash_chain_ledger.py`. The method card that
 ties these together is [docs/architecture/frontier-methods-m1-m11.md](docs/architecture/frontier-methods-m1-m11.md),

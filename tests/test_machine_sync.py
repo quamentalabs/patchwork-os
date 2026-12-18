@@ -110,3 +110,98 @@ def test_config_refusals(sandbox: Path) -> None:
     with pytest.raises(ms.SyncRefusal) as exc_abs:
         ms.probe(cfg)
     assert exc_abs.value.code == "ABSOLUTE_PATH_REFUSED"
+
+
+# ---------------------------------------------------------------------------
+# R2 regressions: measurement completeness (F06), one active-surface scope (F07),
+# raw-byte splicing (F11) and the host-rules adoption template.
+# ---------------------------------------------------------------------------
+
+HOST_ONLY = {"surfaces": ["host_rules"]}
+
+
+def test_missing_source_is_not_measured_and_fails_verify_parity(sandbox: Path, capsys) -> None:
+    cfg = ms.load_config(CONFIG, HOST_ONLY, [f"repo_root={sandbox.as_posix()}"])
+    ms.apply_sync(ms.plan_sync(cfg), execute=True)
+    synced = ms.probe(cfg)
+    assert synced["parity_status"] == "in_sync" and synced["measurement"]["complete"] is True
+    inp = sandbox / "host-only.json"
+    inp.write_text(json.dumps(HOST_ONLY), encoding="utf-8")
+    sets = ["--input-json", str(inp), "--set", f"repo_root={sandbox.as_posix()}"]
+    assert ms.main(["--config-json", str(CONFIG), *sets, "verify-parity"]) == 0
+    capsys.readouterr()
+
+    (sandbox / "config/machine_sync/host-rules.example.json").unlink()
+    missing = ms.probe(cfg)
+    assert missing["parity_status"] == "not_measured" and missing["drift_reasons"] == []
+    assert missing["measurement"]["complete"] is False
+    assert missing["measurement"]["not_measured"] == ["host_rules:host_rule_source_missing"]
+    assert ms.main(["--config-json", str(CONFIG), *sets, "verify-parity"]) == 1
+    receipt = json.loads(capsys.readouterr().out)
+    assert receipt["parity_status"] == "not_measured"
+
+
+def test_runtime_without_target_is_counted_per_runtime(sandbox: Path) -> None:
+    layer = {**HOST_ONLY, "runtime_targets": {"muse": {"instructions": None}}}
+    cfg = ms.load_config(CONFIG, layer, [f"repo_root={sandbox.as_posix()}"])
+    ms.apply_sync(ms.plan_sync(cfg), execute=True)
+    result = ms.probe(cfg)
+    assert result["drift_reasons"] == [] and result["parity_status"] == "not_measured"
+    assert result["measurement"]["not_measured"] == ["host_rules:muse:runtime_has_no_instructions_target"]
+    assert result["measurement"]["per_surface"] == {"host_rules": "partially_measured"}
+
+
+def test_active_surface_scope_is_shared_by_plan_probe_and_sync(sandbox: Path, capsys) -> None:
+    # Inactive sources are never read: removing them must not change a host_rules-only run.
+    for name in ("hook-registry.example.json", "mcp-catalog.example.json"):
+        (sandbox / "config/machine_sync" / name).unlink()
+    cfg = ms.load_config(CONFIG, HOST_ONLY, [f"repo_root={sandbox.as_posix()}"])
+    actions = ms.plan_sync(cfg)
+    assert {a["surface"] for a in actions} == {"host_rules"} and len(actions) == len(cfg["runtimes"])
+    result = ms.probe(cfg)
+    assert set(result["surfaces"]) == {"host_rules"} and result["measurement"]["active_surfaces"] == ["host_rules"]
+    inp = sandbox / "host-only.json"
+    inp.write_text(json.dumps(HOST_ONLY), encoding="utf-8")
+    assert ms.main(["--config-json", str(CONFIG), "--input-json", str(inp), "resolve-plan"]) == 0
+    assert json.loads(capsys.readouterr().out)["surfaces"] == ["host_rules"]
+    for bad, code in (({"surfaces": ["host_rules", "pager"]}, "SURFACE_UNKNOWN"), ({"surfaces": []}, "SURFACES_INVALID"),
+                      ({"surfaces": "host_rules"}, "SURFACES_INVALID")):
+        with pytest.raises(ms.SyncRefusal) as exc:
+            ms.plan_sync(ms.load_config(CONFIG, bad, [f"repo_root={sandbox.as_posix()}"]))
+        assert exc.value.code == code
+
+
+@pytest.mark.parametrize("newline_prefix,newline_suffix", [("\r\n", "\r\n"), ("\n", "\r\n"), ("\r\n", "\n")])
+def test_splice_preserves_crlf_and_mixed_bytes_outside_the_block(sandbox: Path, newline_prefix: str,
+                                                                newline_suffix: str) -> None:
+    cfg = ms.load_config(CONFIG, HOST_ONLY, [f"repo_root={sandbox.as_posix()}"])
+    target = sandbox / ".patchwork/machine-sync/codex/AGENTS.md"
+    target.parent.mkdir(parents=True)
+    prefix = f"owner line 1{newline_prefix}owner line 2{newline_prefix}{newline_prefix}"
+    suffix = f"{newline_suffix}owner tail{newline_suffix}"
+    stale = f"{MARKERS['begin']} sha256=0 -->{newline_prefix}old{newline_prefix}{MARKERS['end']}"
+    target.write_bytes((prefix + stale + suffix).encode("utf-8"))
+    planned = [a for a in ms.plan_sync(cfg) if a["runtime"] == "codex"]
+    assert [a["action"] for a in planned] == ["replace"]
+    text = planned[0]["text"]
+    assert text.startswith(prefix) and text.endswith(suffix)
+    ms.apply_sync(planned, execute=True)
+    raw = target.read_bytes().decode("utf-8")
+    assert raw.startswith(prefix) and raw.endswith(suffix)
+    begin_line = raw[len(prefix):].split("\n", 1)[0]
+    assert begin_line.endswith("\r") == (newline_prefix == "\r\n")
+    assert [a["action"] for a in ms.plan_sync(cfg) if a["runtime"] == "codex"] == ["unchanged"]
+
+
+def test_host_rules_template_adopts_management_without_touching_owner_text() -> None:
+    template = (REPO_ROOT / "templates/host-rules.example.md").read_text(encoding="utf-8")
+    assert ms.classify_existing(template, MARKERS) == "single_block"
+    source = json.loads((REPO_ROOT / "config/machine_sync/host-rules.example.json").read_text(encoding="utf-8"))
+    block = ms.render_host_rule_block(source, "cc", MARKERS)
+    action, text = ms.splice_block(template, block, MARKERS)
+    head = template[:template.index(MARKERS["begin"])]
+    tail = template[template.index(MARKERS["end"]) + len(MARKERS["end"]) + 1:]
+    assert action == "replace" and text == head + block + tail
+    assert ms.splice_block(text, block, MARKERS)[0] == "unchanged"
+    for rule_id in ("query-before-absence", "evidence-before-claims", "fix-at-source", "runtime-state-untracked"):
+        assert f"`{rule_id}`" in block

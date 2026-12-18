@@ -14,7 +14,7 @@ paradigms:
 
 ## Overview
 
-This procedure converts repeated mistakes into enforcement instead of reminders. Its bundled check is `patchwork_os.zero_hardcoding_lint` (`pwos zero-hardcoding-lint`), which reports absolute host paths, non-loopback endpoints, e-mail literals, secret-shaped assignments, skeleton CLIs missing the three configuration layers, and runtime-prefixed hook copies.
+This procedure converts repeated mistakes into enforcement instead of reminders. Its bundled check is `patchwork_os.zero_hardcoding_lint` (`pwos zero-hardcoding-lint`), which reports absolute host paths, non-loopback endpoints, e-mail literals, secret-shaped assignments, skeleton CLIs missing the three configuration layers or bypassing the one canonical resolver (`HC006_CLI_RESOLVER_BYPASS`), runtime-prefixed hook copies, and an incomplete scan scope (a missing or empty required root, or zero files scanned, is a finding rather than a clean pass).
 
 ## Invariants
 

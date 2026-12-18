@@ -23,6 +23,7 @@ This procedure closes one learning round with `patchwork_os.self_evolution_loop`
 - Every `not_run` carries a concrete reason naming the missing input; empty reasons are refused.
 - FRR is exactly Forward, Reverse and Roundtrip; when absent it is derived from RED/GREEN, sourced claims and the consumer exercise.
 - LearningAcceptance never upgrades RuntimeAcceptance, and retrieved past events are guidance, never authority.
+- LearningAcceptance is computed once from the validated packet by the engine, never copied from the packet's own claim; the same value is written to the ledger, returned, shown by `report` and gated by `qualify` (`LEARNING_NOT_VERIFIED`). Ledger rows are re-judged from their stored packet, so a row whose packet has no lessons never reads as verified.
 - The requested mode can only escalate (`green` to `yellow` to `red`), never relax.
 
 ## Skeleton Procedure (Ordered Stages)

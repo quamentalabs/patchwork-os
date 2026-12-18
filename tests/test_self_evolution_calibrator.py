@@ -116,3 +116,76 @@ def test_calibrator_cli_validate_propose_and_locked_refusal() -> None:
     assert run.returncode == 0 and json.loads(run.stdout.decode("utf-8"))["reason"] == "INSUFFICIENT_EVIDENCE"
     run = _cli("--config-json", str(CONFIG), "--set", "self_evolution_envelope.max_reduce_fraction.max=0.9", "validate")
     assert run.returncode == 2 and b"LOCKED_KEY_OVERRIDE_REFUSED" in run.stderr
+
+
+# ---------------------------------------------------------------------------
+# R2 regressions: unmeasured returns (F05) and strictly-better weight moves (F04).
+# ---------------------------------------------------------------------------
+
+def _measured_records(n, **kw):
+    return [_record(i, **kw) for i in range(n)]
+
+
+@pytest.mark.parametrize("missing", [[], [None], None])
+def test_empty_or_null_returns_are_unmeasured_not_zero(missing) -> None:
+    rec = _record(0, reduce_returns_pct=missing)
+    assert cal.counterfactual_alpha(rec) == {"bundle_id": "bundle-0", "choice_sha256": f"{0:064x}",
+                                             "epoch": "epoch-0001", "status": "pending_next_evaluation", "alpha": None}
+    for kind, field in (("allocate", "allocate_returns_pct"), ("rotation", "allocate_returns_pct")):
+        other = _record(1, option_kind=kind, reduce_returns_pct=[1], **{field: missing})
+        assert cal.counterfactual_alpha(other)["status"] == "pending_next_evaluation"
+    hold = _record(2, option_kind="hold", reduce_returns_pct=missing)
+    assert cal.counterfactual_alpha(hold) == {**cal.counterfactual_alpha(hold), "status": "measured", "alpha": D(0)}
+
+
+def test_nine_measured_plus_one_unmeasured_never_meets_ten() -> None:
+    cfg = _cfg()
+    for missing in ([], [None]):
+        records = _measured_records(9) + [_record(9, reduce_returns_pct=missing)]
+        summary = cal.summarize_feedback(records)
+        assert summary["measured_count"] == 9 and summary["pending_count"] == 1
+        proposal = cal.propose_update(cfg, {"feedback_records": records})
+        assert proposal["changed"] is False and proposal["reason"] == "INSUFFICIENT_EVIDENCE"
+    tenth = cal.propose_update(cfg, {"feedback_records": _measured_records(10)})
+    assert tenth["evidence"]["measured_count"] == 10 and tenth["reason"] != "INSUFFICIENT_EVIDENCE"
+    with pytest.raises(cal.CalibrationError) as exc:
+        cal.counterfactual_alpha(_record(0, reduce_returns_pct="1"))
+    assert exc.value.code == "NUMBER_INVALID"
+
+
+BETTER = {"n": 20, "brier": 0.1, "hit_rate": 0.7}
+WORSE = {"n": 20, "brier": 0.3, "hit_rate": 0.5}
+BOUNDS = {"SOURCE_1": [15, 60], "SOURCE_2": [5, 40], "SOURCE_3": [0, 30]}
+
+
+def test_weight_moves_only_from_strictly_worse_to_strictly_better() -> None:
+    weights = {"SOURCE_1": D(40), "SOURCE_2": D(30), "SOURCE_3": D(30)}
+    ok = cal._move_weights(dict(weights), BOUNDS, {"SOURCE_1": BETTER, "SOURCE_2": WORSE}, D(1))
+    assert ok["moved"] == {"from": "SOURCE_2", "to": "SOURCE_1", "points": D(1)}
+    assert ok["reason"] == "MOVED_TO_STRICTLY_BETTER" and ok["bootstrapped"] == ["SOURCE_3"]
+    # Name order must not decide direction: the better source sorts last here.
+    flipped = cal._move_weights(dict(weights), BOUNDS, {"SOURCE_1": WORSE, "SOURCE_2": BETTER}, D(1))
+    assert flipped["moved"] == {"from": "SOURCE_1", "to": "SOURCE_2", "points": D(1)}
+    tie = cal._move_weights(dict(weights), BOUNDS, {"SOURCE_1": BETTER, "SOURCE_2": dict(BETTER)}, D(1))
+    assert tie["moved"] is None and tie["reason"] == "NO_STRICTLY_WORSE_DONOR" and tie["weights"] == weights
+    at_cap = {"SOURCE_1": D(60), "SOURCE_2": D(10), "SOURCE_3": D(30)}
+    capped = cal._move_weights(dict(at_cap), BOUNDS, {"SOURCE_1": BETTER, "SOURCE_2": WORSE, "SOURCE_3": WORSE}, D(1))
+    assert capped["moved"] is None and capped["reason"] == "BEST_AT_UPPER_BOUND" and capped["weights"] == at_cap
+    floor = {"SOURCE_1": D(40), "SOURCE_2": D(5), "SOURCE_3": D(55)}
+    floored = cal._move_weights(dict(floor), {**BOUNDS, "SOURCE_3": [0, 60]},
+                                {"SOURCE_1": BETTER, "SOURCE_2": WORSE}, D(1))
+    assert floored["moved"] is None and floored["reason"] == "DONORS_AT_LOWER_BOUND"
+    assert cal._move_weights(dict(weights), BOUNDS, {}, D(1))["reason"] == "NO_OBSERVED_SOURCES"
+
+
+def test_propose_reports_the_weight_move_reason() -> None:
+    cfg = _cfg()
+    records = _measured_records(10)
+    moved = cal.propose_update(cfg, {"feedback_records": records,
+                                     "source_skill": {"SOURCE_1": BETTER, "SOURCE_2": WORSE}})
+    assert moved["changes"]["weight_move"]["to"] == "SOURCE_1"
+    assert moved["changes"]["weight_move_reason"] == "MOVED_TO_STRICTLY_BETTER"
+    tied = cal.propose_update(cfg, {"feedback_records": records,
+                                    "source_skill": {"SOURCE_1": BETTER, "SOURCE_2": dict(BETTER)}})
+    assert tied["changes"]["weight_move"] is None
+    assert tied["proposed"]["weights_pct"] == tied["current"]["weights_pct"]

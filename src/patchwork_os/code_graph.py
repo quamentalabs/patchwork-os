@@ -13,6 +13,13 @@ Schema (one SQLite file, ``PRAGMA journal_mode=WAL``)::
     portability(path, lineno, code, excerpt)
     symbol_fts  (FTS5 over name, qualname, path, doc; rowid == symbols.id)
 
+Link existence is a filesystem fact, never an index fact: :func:`link_report` resolves every
+relative Markdown link against ``repo_root`` at report time, so a link to ``LICENSE`` or
+``pyproject.toml`` is valid whether or not ``include`` indexes that file, and a link that
+escapes ``repo_root`` is reported as ``outside_root``.  Inline code spans (backticks) and fenced
+blocks are examples, not links, and are skipped.  Read commands (``search``, ``links``,
+``neighbors``) never create a database: a missing graph is refused with ``GRAPH_NOT_BUILT``.
+
 Incremental rule: a file whose SHA-256 is unchanged keeps its rows; a changed file has
 all of its rows replaced; a file that disappeared loses all of its rows.  When the
 SQLite build lacks FTS5 the index still builds and :func:`search` falls back to a
@@ -34,6 +41,7 @@ import posixpath
 import re
 import sqlite3
 import sys
+import urllib.parse
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
 
@@ -47,6 +55,8 @@ MD_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 WIKILINK_RE = re.compile(r"\[\[[^\]\n]+\]\]")
 VAULT_URI_RE = re.compile(r"\bobsidian://", re.IGNORECASE)
 EXTERNAL_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+INLINE_CODE_RE = re.compile(r"(`+)(.+?)\1")
+FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 
 DDL = (
     "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
@@ -97,6 +107,24 @@ def open_graph(db_path: Path | str) -> sqlite3.Connection:
     conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('journal_mode', ?)", (str(mode),))
     conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('fts5', ?)", ("1" if has_fts else "0",))
     conn.commit()
+    return conn
+
+
+def open_existing_graph(db_path: Path | str) -> sqlite3.Connection:
+    """Open a graph that ``build`` already created; never creates a file or a directory."""
+    path = Path(db_path)
+    if not path.is_file():
+        raise CodeGraphError("GRAPH_NOT_BUILT", path.name)
+    conn = sqlite3.connect(str(path))
+    conn.row_factory = sqlite3.Row
+    try:
+        row = conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
+    except sqlite3.DatabaseError as exc:
+        conn.close()
+        raise CodeGraphError("GRAPH_INVALID", type(exc).__name__) from None
+    if not row or row[0] != str(SCHEMA_VERSION):
+        conn.close()
+        raise CodeGraphError("GRAPH_SCHEMA_MISMATCH", str(row[0]) if row else "missing")
     return conn
 
 
@@ -155,14 +183,25 @@ def extract_python(rel_path: str, text: str) -> Dict[str, List[Dict[str, Any]]]:
 
 def _strip_fenced_code(lines: Sequence[str]) -> List[tuple[int, str]]:
     kept: List[tuple[int, str]] = []
-    fenced = False
+    fence: Optional[str] = None
     for idx, line in enumerate(lines, start=1):
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
-            continue
-        if not fenced:
+        opener = FENCE_RE.match(line)
+        if opener:
+            mark = opener.group(1)
+            if fence is None:
+                fence = mark
+                continue
+            if mark[0] == fence[0] and len(mark) >= len(fence):
+                fence = None
+                continue
+        if fence is None:
             kept.append((idx, line))
     return kept
+
+
+def strip_inline_code(line: str) -> str:
+    """Blank inline code spans (same length) so examples inside backticks are not links."""
+    return INLINE_CODE_RE.sub(lambda m: " " * len(m.group(0)), line)
 
 
 def extract_markdown(rel_path: str, text: str) -> Dict[str, List[Dict[str, Any]]]:
@@ -179,7 +218,8 @@ def extract_markdown(rel_path: str, text: str) -> Dict[str, List[Dict[str, Any]]
                 "name": title[:200], "qualname": f"{rel_path}#{title[:200]}", "kind": f"md_h{len(heading.group(1))}",
                 "lineno": lineno, "end_lineno": lineno, "doc": "",
             })
-        for match in MD_LINK_RE.finditer(line):
+        prose = strip_inline_code(line)
+        for match in MD_LINK_RE.finditer(prose):
             target = match.group(2).strip("<>")
             if EXTERNAL_SCHEME_RE.match(target):
                 kind = "md_external"
@@ -189,12 +229,17 @@ def extract_markdown(rel_path: str, text: str) -> Dict[str, List[Dict[str, Any]]
                 resolved = f"{rel_path}{target}"
             else:
                 kind = "md_link"
-                path_part = target.split("#", 1)[0]
-                resolved = posixpath.normpath(posixpath.join(src_dir, path_part)) if path_part else rel_path
+                path_part = urllib.parse.unquote(target.split("#", 1)[0].split("?", 1)[0])
+                if path_part.startswith("/"):
+                    resolved = posixpath.normpath(path_part.lstrip("/")) or "."
+                elif path_part:
+                    resolved = posixpath.normpath(posixpath.join(src_dir, path_part))
+                else:
+                    resolved = rel_path
             edges.append({"src_symbol": rel_path, "kind": kind, "target": resolved, "lineno": lineno})
-        for match in WIKILINK_RE.finditer(line):
+        for match in WIKILINK_RE.finditer(prose):
             findings.append({"lineno": lineno, "code": "WIKILINK_CONSTRUCT", "excerpt": match.group(0)[:120]})
-        if VAULT_URI_RE.search(line):
+        if VAULT_URI_RE.search(prose):
             findings.append({"lineno": lineno, "code": "VAULT_URI_SCHEME", "excerpt": line.strip()[:120]})
     return {"symbols": symbols, "edges": edges, "findings": findings}
 
@@ -244,6 +289,7 @@ def build_graph(
     has_fts = _has_fts(conn)
     stats = {"indexed": 0, "unchanged": 0, "removed": 0, "skipped_large": 0, "errors": []}
     try:
+        conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('repo_root', ?)", (root.as_posix(),))
         known = {r["path"]: r["sha256"] for r in conn.execute("SELECT path, sha256 FROM files")}
         seen: set[str] = set()
         for path in _iter_sources(root, include, exclude_dirs):
@@ -312,7 +358,7 @@ def search(db_path: Path | str, query: str, *, limit: int = 20) -> Dict[str, Any
     """Rank symbols by FTS5 BM25 (or a LIKE fallback) for a free-text query."""
     if not query.strip():
         raise CodeGraphError("QUERY_EMPTY")
-    conn = open_graph(db_path)
+    conn = open_existing_graph(db_path)
     try:
         if _has_fts(conn) and _fts_query(query):
             rows = conn.execute(
@@ -334,26 +380,49 @@ def search(db_path: Path | str, query: str, *, limit: int = 20) -> Dict[str, Any
     return {"engine": engine, "query": query, "hits": [dict(r) for r in rows]}
 
 
-def link_report(db_path: Path | str) -> Dict[str, Any]:
-    """Broken relative Markdown links and non-portable wiki constructs recorded in the graph."""
-    conn = open_graph(db_path)
+def link_target_state(root: Path, target: str) -> str:
+    """``exists`` | ``missing`` | ``outside_root`` for one repo-relative link target."""
+    if target.startswith("/") or target == ".." or target.startswith("../"):
+        return "outside_root"
+    candidate = (root / target).resolve()
+    if candidate != root and root not in candidate.parents:
+        return "outside_root"
+    return "exists" if candidate.exists() else "missing"
+
+
+def link_report(db_path: Path | str, repo_root: Path | str | None = None) -> Dict[str, Any]:
+    """Broken relative Markdown links and non-portable wiki constructs.
+
+    Edges come from the index; whether a target exists is read from the filesystem under
+    ``repo_root`` (default: the root recorded by the last ``build``), so the index ``include``
+    filter never decides link validity.
+    """
+    conn = open_existing_graph(db_path)
     try:
-        files = {r[0] for r in conn.execute("SELECT path FROM files")}
+        if repo_root is None:
+            row = conn.execute("SELECT value FROM meta WHERE key='repo_root'").fetchone()
+            if not row:
+                raise CodeGraphError("GRAPH_ROOT_UNKNOWN", "rebuild the graph or pass repo_root")
+            repo_root = row[0]
+        root = Path(repo_root).resolve()
+        if not root.is_dir():
+            raise CodeGraphError("ROOT_NOT_DIRECTORY", root.name)
         broken = []
+        checked = 0
         for row in conn.execute("SELECT src_path, target, lineno FROM edges WHERE kind='md_link' ORDER BY src_path, lineno"):
-            target = row["target"]
-            if target in files or target.endswith("/"):
-                continue
-            broken.append(dict(row))
+            checked += 1
+            state = link_target_state(root, row["target"])
+            if state != "exists":
+                broken.append({**dict(row), "state": state})
         portability = [dict(r) for r in conn.execute("SELECT path, lineno, code, excerpt FROM portability ORDER BY path, lineno")]
     finally:
         conn.close()
-    return {"broken_links": broken, "portability_findings": portability,
-            "plain_markdown_ok": not portability}
+    return {"broken_links": broken, "links_checked": checked, "link_resolution": "filesystem",
+            "portability_findings": portability, "plain_markdown_ok": not portability}
 
 
 def neighbors(db_path: Path | str, rel_path: str) -> Dict[str, Any]:
-    conn = open_graph(db_path)
+    conn = open_existing_graph(db_path)
     try:
         outbound = [dict(r) for r in conn.execute(
             "SELECT kind, target, lineno FROM edges WHERE src_path=? ORDER BY lineno", (rel_path,))]
@@ -385,7 +454,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         elif args.command == "search":
             result = search(db, str(cfg.get("query", "")), limit=int(settings["search_limit"]))
         elif args.command == "links":
-            result = link_report(db)
+            result = link_report(db, root)
         else:
             result = neighbors(db, str(cfg.get("path", "")))
         result["config_sha256"] = cfg["_config_provenance"]["effective_sha256"]

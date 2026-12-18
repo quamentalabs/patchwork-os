@@ -23,7 +23,9 @@ This procedure keeps five agent runtimes (`cc`, `codex`, `agy`, `kiro`, `muse`) 
 - Every location is a template (`~/...` or `{repo_root}/...`); an absolute host path in config is refused with `ABSOLUTE_PATH_REFUSED`, so no machine name or user directory is ever committed.
 - Only the text between the `PWOS-HOST-RULES` markers is managed; a file without markers is `refuse_unmanaged`, a file with broken markers is `refuse_malformed`, and operator text outside the block is preserved byte for byte.
 - MCP parity compares command, arguments and environment key names only; secret values are never read into a report and never overwritten.
-- A surface that cannot be measured is reported as `not_run` with `blocked_by`, never as in sync.
+- A surface that cannot be measured is reported as `not_run` with `blocked_by`, never as in sync. Completeness is counted per active surface and per runtime (`measurement.complete`, `measurement.not_measured`); any unmeasured entry makes the top-level `parity_status` `not_measured` and `verify-parity` exit 1.
+- The active `surfaces` list is the one scope for `resolve-plan`, `audit`, `verify-parity` and `sync`: an inactive surface is neither read, compared nor planned, and an unknown surface name is refused with `SURFACE_UNKNOWN`.
+- Host-rule splicing works on raw bytes: CRLF, LF and mixed line endings outside the managed block are preserved, the block is written with the line ending it already uses, and a second `sync` plans only `unchanged`.
 
 ## Skeleton Procedure (Ordered Stages)
 
@@ -33,11 +35,11 @@ Run `pwos machine-sync --config-json config/machine_sync.example.json --input-js
 
 ### Stage 2: Audit Drift Read-Only
 
-Run `audit` (always exit 0) or `verify-parity` (exit 1 on drift). Read `drift_reasons` (`host_rules:PROJECTION_ABSENT:<rt>`, `statusline_drift:<rt>:<keys>`, `hooks:PROJECTION_DRIFT:<rt>`, `skills:<rt>:missing=<n>`, `mcp:PROJECTION_DRIFT:<rt>`) and the host-rule coverage findings.
+Run `audit` (always exit 0) or `verify-parity` (exit 0 only when `parity_status` is `in_sync`; exit 1 on drift or on any unmeasured surface or runtime). Read `drift_reasons` (`host_rules:PROJECTION_ABSENT:<rt>`, `statusline_drift:<rt>:<keys>`, `hooks:PROJECTION_DRIFT:<rt>`, `skills:<rt>:missing=<n>`, `mcp:PROJECTION_DRIFT:<rt>`) and the host-rule coverage findings.
 
 ### Stage 3: Dry-Run the Sync
 
-Run `sync` without `--set execute=true` and review every planned action (`create`, `replace`, `unchanged`, `refuse_unmanaged`, `refuse_malformed`). Skill package drift is reported only; copying packages stays an explicit operator decision.
+Run `sync` without `--set execute=true` and review every planned action (`create`, `replace`, `unchanged`, `refuse_unmanaged`, `refuse_malformed`). To adopt management in an existing instruction file, copy the markers from `templates/host-rules.example.md`; text outside them stays the owner's. Skill package drift is reported only; copying packages stays an explicit operator decision.
 
 ### Stage 4: Execute, Back Up and Re-Verify
 
@@ -46,7 +48,7 @@ Run `sync --set execute=true`. Each write keeps a `.bak-<utc>` copy and lands th
 ## Artifacts and Verification Gates
 
 - JSON receipt with `config_sha256`, `os_name`, per-surface results and `receipt_sha256`.
-- `verify-parity` exit code 0 after sync for every surface except operator-owned skill copies.
+- `verify-parity` exit code 0 after sync, with `measurement.complete: true` for every active surface and runtime.
 - `tests/test_machine_sync.py` covering templates, block splicing, MCP normalization, sync roundtrip and refusals.
 
 ## Hard Boundaries

@@ -92,3 +92,59 @@ def test_cli_build_search_links_on_repository_knowledge(tmp_path: Path, capsys) 
     knowledge = [f for f in links["portability_findings"] if f["path"].startswith("knowledge/")]
     assert knowledge == []
     assert cg.main(["--config-json", str(cfg), "--set", "schema_version=2", "build"]) == 2
+
+
+# ---------------------------------------------------------------------------
+# R2 regression: link existence is a filesystem fact independent of ``include`` (F10).
+# ---------------------------------------------------------------------------
+
+WIKI_EXAMPLE = "[" * 2 + "Page" + "]" * 2
+
+
+def _link_tree(root: Path) -> None:
+    (root / "docs").mkdir(parents=True)
+    for name in ("LICENSE", "NOTICE", "pyproject.toml"):
+        (root / name).write_text("x\n", encoding="utf-8")
+    (root / "README.md").write_text(
+        "# Readme\n\n[License](LICENSE), [notice](./NOTICE), [build](pyproject.toml), [docs](docs/), "
+        "[guide](docs/guide.md#top), [root](/LICENSE), [spaced](docs/my%20notes.md)\n"
+        "[gone](missing.md) and [escape](../outside.md)\n"
+        f"Inline example: `[label](path.md)` and ``[two](ticks.md)`` stay examples, `{WIKI_EXAMPLE}` too.\n"
+        "~~~\n[fenced](tilde.md)\n~~~\n", encoding="utf-8")
+    (root / "docs" / "guide.md").write_text("# Guide\n", encoding="utf-8")
+    (root / "docs" / "my notes.md").write_text("# Notes\n", encoding="utf-8")
+
+
+def test_link_validity_does_not_depend_on_index_include(tmp_path: Path) -> None:
+    _link_tree(tmp_path)
+    reports = {}
+    for name, include in (("md_only", ("*.md",)), ("wide", ("*.md", "*.toml", "LICENSE", "NOTICE"))):
+        db = tmp_path / ".patchwork" / f"{name}.sqlite3"
+        cg.build_graph(tmp_path, db, include=include, exclude_dirs=(".patchwork",))
+        reports[name] = cg.link_report(db, tmp_path)
+    assert reports["md_only"]["broken_links"] == reports["wide"]["broken_links"]
+    broken = {(b["target"], b["state"]) for b in reports["md_only"]["broken_links"]}
+    assert broken == {("missing.md", "missing"), ("../outside.md", "outside_root")}
+    assert reports["md_only"]["link_resolution"] == "filesystem"
+    assert reports["md_only"]["plain_markdown_ok"] is True
+    # Without an explicit root the report uses the root recorded by build.
+    assert cg.link_report(tmp_path / ".patchwork" / "md_only.sqlite3")["broken_links"] == reports["md_only"]["broken_links"]
+
+
+def test_read_commands_never_create_a_graph(tmp_path: Path) -> None:
+    db = tmp_path / "state" / "g.sqlite3"
+    for call in (lambda: cg.search(db, "x"), lambda: cg.link_report(db, tmp_path), lambda: cg.neighbors(db, "a.py")):
+        try:
+            call()
+        except cg.CodeGraphError as exc:
+            assert exc.code == "GRAPH_NOT_BUILT"
+        else:
+            raise AssertionError("read command on a missing graph must refuse")
+    assert not (tmp_path / "state").exists()
+
+
+def test_repository_readme_license_links_resolve(tmp_path: Path) -> None:
+    db = tmp_path / "g.sqlite3"
+    cg.build_graph(REPO_ROOT, db, include=("README.md",))
+    broken = {b["target"] for b in cg.link_report(db, REPO_ROOT)["broken_links"]}
+    assert not broken & {"LICENSE", "NOTICE", "pyproject.toml", "THIRD_PARTY_NOTICES.md"}, broken

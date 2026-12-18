@@ -839,3 +839,55 @@ def test_serve_on_held_port_is_a_bind_refusal_not_a_crash(tmp_path, capsys):
         holder.close()
     assert code == 2
     assert json.loads(capsys.readouterr().err)["code"] == "BIND_FAILED"
+
+
+# ---------------------------------------------------------------------------
+# R2 regression: one configured inbox page default for the Python API and HTTP (F13).
+# ---------------------------------------------------------------------------
+
+def test_inbox_default_page_comes_from_config_and_respects_a_narrow_max(tmp_path: Path) -> None:
+    narrow = cv.load_config(CONFIG, {"bus": {"inbox_page_max": 10}})
+    assert cv.inbox_page_bounds(narrow["bus"]) == (10, 10)
+    runtime = cv.CockpitRuntime(narrow, tmp_path / "state")
+    token = runtime.bus.register_session("agent-1")
+    for i in range(3):
+        runtime.bus.send("agent-1", "operator", "fyi", f"note {i}")
+    assert len(runtime.bus.inbox("operator")["messages"]) == 3
+    assert len(runtime.bus.inbox("operator", limit=10)["messages"]) == 3
+    with pytest.raises(cv.CockpitRefusal) as exc:
+        runtime.bus.inbox("operator", limit=11)
+    assert exc.value.code == "QUERY_INVALID"
+    server, _ = cv.start_server(runtime, "127.0.0.1", 0)
+    try:
+        port = int(server.server_address[1])
+        bearer = {"Authorization": "Bearer " + runtime.auth.token_path.read_text(encoding="utf-8").strip()}
+        status, _, raw = cv._request(port, "GET", "/api/bus/inbox", headers=bearer)
+        assert status == 200 and len(json.loads(raw)["messages"]) == 3
+        assert cv._request(port, "GET", "/api/bus/inbox?limit=10", headers=bearer)[0] == 200
+        assert cv._request(port, "GET", "/api/bus/inbox?limit=11", headers=bearer)[0] == 400
+        agent = {"X-PWOS-Bus-Token": token, "Sec-Fetch-Site": "none"}
+        assert cv._request(port, "GET", "/api/bus/inbox", headers=agent)[0] == 200
+    finally:
+        server.stop()
+
+    small = cv.load_config(CONFIG, {"bus": {"inbox_page_default": 2}})
+    box = cv.Mailbox(HashChainLedger(tmp_path / "small.jsonl"), small["bus"], clock=Clock())
+    box.register_session("agent-1")
+    for i in range(3):
+        box.send("agent-1", "operator", "fyi", f"note {i}")
+    page = box.inbox("operator")
+    assert [m["seq"] for m in page["messages"]] == [1, 2] and page["has_more"] is True
+
+
+@pytest.mark.parametrize("layer,code", [
+    ({"bus": {"inbox_page_default": 0}}, "BUS_PAGE_INVALID"),
+    ({"bus": {"inbox_page_default": "20"}}, "BUS_PAGE_INVALID"),
+    ({"bus": {"inbox_page_max": True}}, "BUS_PAGE_INVALID"),
+    ({"server": {"port": 70000}}, "PORT_INVALID"),
+    ({"server": {"port": "8080"}}, "PORT_INVALID"),
+    ({"server": {"state_dir": " "}}, "STATE_DIR_INVALID"),
+])
+def test_config_refuses_invalid_page_port_and_state_dir_before_any_write(tmp_path: Path, layer, code) -> None:
+    with pytest.raises(cv.CockpitRefusal) as exc:
+        cv.load_config(CONFIG, layer)
+    assert exc.value.code == code

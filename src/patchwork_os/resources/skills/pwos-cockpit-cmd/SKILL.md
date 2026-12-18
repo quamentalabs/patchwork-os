@@ -20,7 +20,7 @@ This generalized procedure governs starting, inspecting and stopping a loopback-
 
 Two modules carry the procedure:
 
-- `patchwork_os.cockpit_entry` (config `config/cockpit_entry.example.json`): singleton lock, duplicate-port audit, tunnel lifecycle, dry-run plan.
+- `patchwork_os.cockpit_entry` (config `config/cockpit_entry.example.json`, `--config` required): environment and route detection, `--dry-run` launcher plan and `--status` health probe; live start, restart, shutdown and tunnel lifecycle are refused with `EXECUTION_NOT_BOUND_IN_SKELETON` until a host transport is bound.
 - `patchwork_os.cockpit_v2_runtime` (config `config/cockpit_v2.example.json`, asset `assets/cockpit_v2.html`): loopback HTTP and SSE server, request guards, pull-only mailbox (`bus.jsonl`), live-pane worktree ownership guard, surface registry, Quarry 5-axis ROI radar with two-phase choice recording (`choices.jsonl`, `decisions.jsonl`), keybinding contract and hybrid DOM plus visual verification helper.
 
 ## Invariants
@@ -38,7 +38,7 @@ Two modules carry the procedure:
 
 ### Stage 1: Resolve Configuration and Host Route
 
-Load the SSoT config JSON, optional input JSON and explicit `--set` overrides. Run `python -m patchwork_os.cockpit_v2_runtime --config-json config/cockpit_v2.example.json plan` to print the effective configuration with zero side effects, and `cockpit_entry.py --dry-run` to print the launcher plan. Detect whether execution runs locally, over SSH, or from a workstation that needs a loopback tunnel.
+Load the SSoT config JSON, optional input JSON and explicit `--set` overrides. Run `python -m patchwork_os.cockpit_v2_runtime --config-json config/cockpit_v2.example.json plan` to print the effective configuration with zero side effects, and `python -m patchwork_os.cockpit_entry --config config/cockpit_entry.example.json --dry-run` to print the launcher plan (the launcher always requires `--config`; `--input` and repeatable `--set` layer on top). Detect whether execution runs locally, over SSH, or from a workstation that needs a loopback tunnel.
 
 ### Stage 2: Audit Singleton Lock, Ports and Ledgers
 
@@ -54,7 +54,7 @@ Drive the single visible surface through the reducer actions `open-live`, `mark-
 
 ### Stage 5: Verify and Shut Down Scoped
 
-Run `selftest` for a real loopback roundtrip receipt (health, foreign Host refusal, unauthenticated and origin-less POST refusals, authorized POST, Quarry proposal, SSE snapshot, CSP script hash). Reclaim session worktrees only through the guarded executor. Execute `--shutdown` (or `--shutdown --tunnel-only`) on the launcher and verify local port closure while terminal sessions stay alive.
+Run `selftest` for a real loopback roundtrip receipt (health, foreign Host refusal, unauthenticated and origin-less POST refusals, authorized POST, Quarry proposal, SSE snapshot, CSP script hash). Reclaim session worktrees only through the guarded executor. Shut down the server you started with `serve` by interrupting that process; `selftest` stops its own ephemeral server. The reference launcher implements only `--dry-run` (plan) and `--status` (loopback health probe, exit 1 when unhealthy); `--shutdown`, `--shutdown --tunnel-only`, `--restart` and a plain start return `EXECUTION_NOT_BOUND_IN_SKELETON` (exit 2) until a host transport is bound, so never report a launcher shutdown or port closure from this skeleton without an observed `--status` probe.
 
 ## Artifacts and Verification Gates
 

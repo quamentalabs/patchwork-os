@@ -24,8 +24,11 @@ Rules
   per epoch, only with ``min_measured_records`` measured records in the current epoch.  The
   fraction moves one ``step`` up when mean alpha ``> epsilon`` and reconciliation is healthy, one
   step down when mean alpha ``< -epsilon`` or reconciliation failed.  Source weights move
-  ``weight_step_pct`` from the worst to the best observed source inside bounds, keeping the sum.
+  ``weight_step_pct`` from a strictly worse to the best observed source inside bounds, keeping
+  the sum: never on equal performance, never to a lower tier when the best is at its upper bound.
   Sources without observations are reported as ``bootstrapped`` and never moved.
+* Measurement: an absent, empty (``[]``) or ``null``-holding return sample is *unmeasured*
+  (``pending``); only ``hold`` measures ``alpha = 0`` without returns.
 * Rollback: keep the prior epoch; revert when the mean alpha of the next ``rollback_window``
   measured records falls below the baseline that justified the change, or a validator refuses.
 """
@@ -108,11 +111,20 @@ def validate_source_weights(weights: Mapping[str, Any], bounds: Mapping[str, Seq
 # Feedback
 # ---------------------------------------------------------------------------
 
-def _mean(values: Sequence[Any], field: str) -> Optional[Decimal]:
-    if any(v is None for v in values):
+def _mean(values: Optional[Sequence[Any]], field: str) -> Optional[Decimal]:
+    """Mean of a return sample, or ``None`` (unmeasured) when the sample is absent, empty or has a ``null``.
+
+    An empty list is *no observation*, exactly like ``null``: treating it as ``0`` would count an
+    unobserved decision as a measured zero return and let it fill the evidence threshold.
+    """
+    if values is None:
+        return None
+    if not isinstance(values, (list, tuple)):
+        raise CalibrationError("NUMBER_INVALID", field)
+    if not values or any(v is None for v in values):
         return None
     nums = [_dec(v, field) for v in values]
-    return sum(nums, Decimal(0)) / len(nums) if nums else Decimal(0)
+    return sum(nums, Decimal(0)) / len(nums)
 
 
 def counterfactual_alpha(record: Mapping[str, Any]) -> Dict[str, Any]:
@@ -122,8 +134,8 @@ def counterfactual_alpha(record: Mapping[str, Any]) -> Dict[str, Any]:
     if str(record.get("eval_day", "")) <= str(record.get("day", "")) or not record.get("benchmark_present", False):
         return {**key, "status": "pending_next_evaluation", "alpha": None}
     w = min(max(_dec(record.get("turnover_pct", 0), "turnover_pct") / 100, Decimal(0)), Decimal(1))
-    reduce = _mean(list(record.get("reduce_returns_pct") or []), "reduce_returns_pct")
-    alloc = _mean(list(record.get("allocate_returns_pct") or []), "allocate_returns_pct")
+    reduce = _mean(record.get("reduce_returns_pct"), "reduce_returns_pct")
+    alloc = _mean(record.get("allocate_returns_pct"), "allocate_returns_pct")
     if kind == "hold":
         alpha: Optional[Decimal] = Decimal(0)
     elif kind == "reduce":
@@ -185,26 +197,43 @@ def next_epoch(epoch: str) -> str:
 
 def _move_weights(weights: Dict[str, Decimal], bounds: Mapping[str, Sequence[Any]],
                   skill: Mapping[str, Mapping[str, Any]], step: Decimal) -> Dict[str, Any]:
+    """Move ``step`` points from a strictly worse observed source to the best observed source.
+
+    The performance metric is ``(brier, -hit_rate)`` (lower is better) and is kept apart from the
+    name used only to order ties deterministically.  Receivers are restricted to the top performance
+    tier: when every top-tier source is at its upper bound nothing moves (falling back to a lower
+    tier would shift weight away from a better source).  A donor must perform strictly worse than the
+    receiver, so equal performance never moves weight; donors are tried worst first and a donor at
+    its lower bound yields to the next strictly worse one.
+    """
     observed = sorted(s for s in weights if int((skill.get(s) or {}).get("n", 0)) > 0)
     bootstrapped = sorted(s for s in weights if s not in observed)
 
-    def rank_key(source: str) -> tuple:
+    def performance(source: str) -> tuple:
         row = skill[source]
-        return (_dec(row.get("brier", 1), f"{source}.brier"), -_dec(row.get("hit_rate", 0), f"{source}.hit_rate"), source)
+        return (_dec(row.get("brier", 1), f"{source}.brier"), -_dec(row.get("hit_rate", 0), f"{source}.hit_rate"))
 
-    order = sorted(observed, key=rank_key)
-    for best in order:
-        for worst in reversed(order):
-            if best == worst or rank_key(best) == rank_key(worst):
-                continue
-            lo_w = _dec(bounds[worst][0], "lo")
-            hi_b = _dec(bounds[best][1], "hi")
-            if weights[worst] - step >= lo_w and weights[best] + step <= hi_b:
+    perf = {s: performance(s) for s in observed}
+    unmoved = {"weights": dict(weights), "moved": None, "bootstrapped": bootstrapped}
+    if not perf:
+        return {**unmoved, "reason": "NO_OBSERVED_SOURCES"}
+    best_perf = min(perf.values())
+    receivers = sorted(s for s in observed if perf[s] == best_perf)
+    donors = sorted((s for s in observed if perf[s] > best_perf), key=lambda s: (perf[s], s), reverse=True)
+    if not donors:
+        return {**unmoved, "reason": "NO_STRICTLY_WORSE_DONOR"}
+    for receiver in receivers:
+        if weights[receiver] + step > _dec(bounds[receiver][1], "hi"):
+            continue
+        for donor in donors:
+            if weights[donor] - step >= _dec(bounds[donor][0], "lo"):
                 new = dict(weights)
-                new[worst] -= step
-                new[best] += step
-                return {"weights": new, "moved": {"from": worst, "to": best, "points": step}, "bootstrapped": bootstrapped}
-    return {"weights": dict(weights), "moved": None, "bootstrapped": bootstrapped}
+                new[donor] -= step
+                new[receiver] += step
+                return {"weights": new, "moved": {"from": donor, "to": receiver, "points": step},
+                        "bootstrapped": bootstrapped, "reason": "MOVED_TO_STRICTLY_BETTER"}
+        return {**unmoved, "reason": "DONORS_AT_LOWER_BOUND"}
+    return {**unmoved, "reason": "BEST_AT_UPPER_BOUND"}
 
 
 def propose_update(cfg: Mapping[str, Any], calibration_input: Mapping[str, Any],
@@ -258,7 +287,8 @@ def propose_update(cfg: Mapping[str, Any], calibration_input: Mapping[str, Any],
         "reason": "EVIDENCE_THRESHOLD_MET" if changed else "WITHIN_EPSILON",
         "epoch_to": new_epoch,
         "proposed": {"self_evolution_variables": proposed_vars, "weights_pct": moved["weights"]},
-        "changes": {"max_reduce_fraction_delta": proposed_fraction - fraction, "weight_move": moved["moved"]},
+        "changes": {"max_reduce_fraction_delta": proposed_fraction - fraction, "weight_move": moved["moved"],
+                    "weight_move_reason": moved["reason"]},
         "bootstrapped_sources": moved["bootstrapped"],
         "rollback": {"prior_epoch": epoch, "prior_variables": dict(variables), "prior_weights_pct": weights,
                      "baseline_alpha": mean_alpha, "window": int(rules["rollback_window"]),

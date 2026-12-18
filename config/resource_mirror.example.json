@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-resource-mirror-config",
+  "_doc": "Packaged resource mirror. Every file below each source root (and each listed file) must have a byte-identical copy under resources_dir. Entries in required must exist and contribute files; entries in optional may be absent. sync is a dry run unless --set execute=true, and it refuses to run while a required source is missing.",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "security_locked_keys"
+  ],
+  "repo_root": ".",
+  "resources_dir": "src/patchwork_os/resources",
+  "roots": ["skills", "docs/architecture", "knowledge", "templates"],
+  "files": ["docs/terminal-messaging.md"],
+  "required": ["skills", "docs/architecture", "knowledge", "templates", "docs/terminal-messaging.md"],
+  "optional": [],
+  "ignore_names": ["__pycache__", ".DS_Store"],
+  "execute": false
+}

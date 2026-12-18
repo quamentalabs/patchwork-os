@@ -16,6 +16,10 @@ Building blocks
   but its inspected code did not implement them, so they are explicit, configurable rules
   here and every adjustment is recorded rather than silent.
 * :func:`required_gross` / :func:`coverage` - pool feasibility for ``count`` tranches.
+* :func:`verify_final_amounts` - the single post-adjustment check of realized per-asset reduce
+  totals against the caps, group shares, the reserve share and self-funding.  Gross sizing and
+  :func:`search_equal_weight_basket` (which returns its best basket even when ``feasible`` is false)
+  are estimates; only a plan whose final amounts pass this check may be selectable.
 * :func:`rank_reduce_candidates` + :func:`search_equal_weight_basket` - the reduce basket.
 * :func:`split_cents` / :func:`leg_schedule` - cent-exact leg splitting.
 * :func:`plan_paired_tranches` / :func:`validate_paired_plan` - the planner and its invariants.
@@ -36,6 +40,7 @@ PAIRED_EXECUTION_ORDER = "reduce_first_confirm_proceeds_then_allocate_within_pro
 HOLD_ACTION = "HOLD"
 REDUCE_ONLY_ACTION = "REDUCE_ONLY"
 ALLOCATE_ONLY_ACTION = "ALLOCATE_ONLY"
+BLOCKED_ACTION = "BLOCKED"
 CENT = Decimal("0.01")
 
 
@@ -288,6 +293,89 @@ def coverage(caps: Mapping[str, Decimal], reduces: Sequence[str], gross: Decimal
 
 
 # ---------------------------------------------------------------------------
+# Final-amount verification (single source of truth for post-adjustment limits)
+# ---------------------------------------------------------------------------
+
+def tranche_totals(tranches: Sequence[Mapping[str, Any]], key: str) -> Dict[str, Decimal]:
+    """Per-asset sum of ``key`` (``reduce_amounts`` / ``allocate_amounts``) across all tranches."""
+    totals: Dict[str, Decimal] = {}
+    for t in tranches:
+        for asset, amount in (t.get(key) or {}).items():
+            totals[str(asset)] = totals.get(str(asset), Decimal(0)) + dec(amount, f"{key}.{asset}")
+    return totals
+
+
+def verify_final_amounts(
+    reduce_totals: Mapping[str, Any],
+    allocate_totals: Mapping[str, Any],
+    *,
+    caps: Optional[Mapping[str, Any]] = None,
+    groups: Optional[Mapping[str, str]] = None,
+    max_group_share_pct: Any = None,
+    reserve_assets: Iterable[str] = (),
+    min_reserve_pct: Any = None,
+    self_funded: bool = False,
+) -> Dict[str, Any]:
+    """Recheck every limit on the FINAL per-asset amounts (after splitting, consolidation and group scaling).
+
+    Earlier stages size legs from gross targets; rounding, group-share scaling and basket fallbacks can
+    all move the realized amounts.  This check is the one place that compares what a plan would actually
+    move against the limits, so a plan is never recommended on a pre-adjustment estimate:
+
+    * ``LEG_CAP_EXCEEDED``           a reduce total is above its ``caps`` entry (absent cap = 0);
+    * ``GROUP_SHARE_EXCEEDED``       a group's share of the realized reduce total is above the cap;
+    * ``RESERVE_SHARE_INSUFFICIENT`` the reserve assets keep less than ``min_reserve_pct`` of the
+      realized reduce total (``ceil_cent`` of the requirement, so a cent short is a refusal);
+    * ``SELF_FUNDING_INSUFFICIENT``  ``self_funded`` and allocation exceeds realized reduce proceeds.
+    """
+    red = {str(a): dec(v, f"reduce.{a}") for a, v in reduce_totals.items()}
+    alloc = {str(a): dec(v, f"allocate.{a}") for a, v in allocate_totals.items()}
+    violations: List[Dict[str, Any]] = []
+    if caps is not None:
+        for asset in sorted(red):
+            cap = dec(caps.get(asset, 0), f"cap.{asset}")
+            if red[asset] > cap:
+                violations.append({"code": "LEG_CAP_EXCEEDED", "asset": asset, "amount": red[asset], "cap": cap})
+    reduce_total = sum(red.values(), Decimal(0))
+    allocate_total = sum(alloc.values(), Decimal(0))
+    group_shares: Dict[str, Decimal] = {}
+    if groups and max_group_share_pct is not None and reduce_total > 0:
+        limit = dec(max_group_share_pct, "max_group_share_pct")
+        sums: Dict[str, Decimal] = {}
+        for asset, amount in red.items():
+            key = groups.get(asset, f"__solo__{asset}")
+            sums[key] = sums.get(key, Decimal(0)) + amount
+        for key in sorted(sums):
+            group_shares[key] = sums[key] * 100 / reduce_total
+            if sums[key] * 100 > limit * reduce_total:
+                violations.append({"code": "GROUP_SHARE_EXCEEDED", "group": key, "share_pct": round_half_up(group_shares[key], 4),
+                                   "limit_pct": limit})
+    reserve_list = sorted(set(reserve_assets))
+    reserve_total = sum((alloc.get(a, Decimal(0)) for a in reserve_list), Decimal(0))
+    reserve_share = (reserve_total * 100 / reduce_total) if reduce_total > 0 else None
+    required_reserve = None
+    if min_reserve_pct is not None:
+        floor_pct = dec(min_reserve_pct, "min_reserve_pct")
+        required_reserve = ceil_cent(reduce_total * floor_pct / 100)
+        if floor_pct > 0 and (reduce_total <= 0 or reserve_total < required_reserve):
+            violations.append({"code": "RESERVE_SHARE_INSUFFICIENT", "reserve_total": reserve_total,
+                               "required": required_reserve, "reduce_total": reduce_total, "min_reserve_pct": floor_pct})
+    if self_funded and allocate_total > reduce_total:
+        violations.append({"code": "SELF_FUNDING_INSUFFICIENT", "allocate_total": allocate_total, "reduce_total": reduce_total})
+    return {
+        "ok": not violations,
+        "violations": violations,
+        "reduce_total": reduce_total,
+        "allocate_total": allocate_total,
+        "reserve_assets": reserve_list,
+        "reserve_total": reserve_total,
+        "reserve_share_pct": None if reserve_share is None else round_half_up(reserve_share, 4),
+        "required_reserve": required_reserve,
+        "group_share_pct": {k: round_half_up(v, 4) for k, v in group_shares.items()},
+    }
+
+
+# ---------------------------------------------------------------------------
 # Reduce ranking and equal-weight basket search
 # ---------------------------------------------------------------------------
 
@@ -522,7 +610,23 @@ def validate_paired_plan(plan: Mapping[str, Any], *, action: str = PAIRED_ACTION
             raise TrancheError("ALLOCATE_EXCEEDS_PROCEEDS", f"tranche {t.get('tranche')}: {cum_a} > {cum_r}")
     if union_r & union_a:
         raise TrancheError("REDUCE_ALLOCATE_OVERLAP", ",".join(sorted(union_r & union_a)))
-    return {"ok": True, "tranches": len(tranches), "reduce_total": cum_r, "allocate_total": cum_a}
+    limits = plan.get("constraints")
+    final = None
+    if limits is not None:
+        if not isinstance(limits, Mapping):
+            raise TrancheError("PLAN_CONSTRAINTS_INVALID")
+        final = verify_final_amounts(
+            tranche_totals(tranches, "reduce_amounts"), tranche_totals(tranches, "allocate_amounts"),
+            caps=limits.get("leg_caps"), groups=limits.get("groups"),
+            max_group_share_pct=limits.get("max_group_share_pct"),
+            reserve_assets=limits.get("reserve_assets") or (), min_reserve_pct=limits.get("min_reserve_pct"),
+            self_funded=True)
+        if not final["ok"]:
+            first = final["violations"][0]
+            raise TrancheError(first["code"], ",".join(sorted({str(v.get("asset") or v.get("group") or v["code"])
+                                                                for v in final["violations"]})))
+    return {"ok": True, "tranches": len(tranches), "reduce_total": cum_r, "allocate_total": cum_a,
+            "constraints_checked": final is not None}
 
 
 def single_sided_tranches(legs: Mapping[str, Any], *, tranche_count: int, min_leg: Any, action: str,
@@ -540,6 +644,13 @@ def single_sided_tranches(legs: Mapping[str, Any], *, tranche_count: int, min_le
 def hold_tranches(tranche_count: int, times: Optional[Sequence[str]] = None) -> List[Dict[str, Any]]:
     return [{"tranche": i + 1, "time": times[i] if times else None, "action": HOLD_ACTION,
              "assets": [], "budget_pct": Decimal(0)} for i in range(int(tranche_count))]
+
+
+def blocked_tranches(tranche_count: int, times: Optional[Sequence[str]] = None) -> List[Dict[str, Any]]:
+    """Effective tranches of a non-selectable option: zero budget and no amounts on either side."""
+    return [{"tranche": i + 1, "time": times[i] if times else None, "action": BLOCKED_ACTION,
+             "assets": [], "budget_pct": Decimal(0), "reduce_amounts": {}, "allocate_amounts": {}}
+            for i in range(int(tranche_count))]
 
 
 # ---------------------------------------------------------------------------

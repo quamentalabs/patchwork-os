@@ -58,6 +58,7 @@
     "max_depth": 6,
     "rate_per_min": 12,
     "inbox_max_unread": 200,
+    "inbox_page_default": 20,
     "inbox_page_max": 50,
     "pingpong_window_seconds": 120,
     "pingpong_max_alternations": 8

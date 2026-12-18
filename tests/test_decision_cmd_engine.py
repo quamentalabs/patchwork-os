@@ -295,3 +295,248 @@ def test_cli_plan_determinism_out_dir_render_html_and_gate(tmp_path: Path) -> No
     assert blocked.returncode == 2 and b"RECEIPT_HARD_BLOCKED" in blocked.stderr
     locked = _cli("--config-json", str(CONFIG), "--set", "authority=live", "plan")
     assert locked.returncode == 2 and b"LOCKED_KEY_OVERRIDE_REFUSED" in locked.stderr
+
+
+# ---------------------------------------------------------------------------
+# R2 regressions: final post-adjustment amounts (F01, F02), blocked options (F12),
+# session-bound pulse ratchet and preview/persisted separation.
+# ---------------------------------------------------------------------------
+
+def _options(bundle):
+    return {o["option_id"]: o for o in bundle["options"]}
+
+
+def _final_totals(option):
+    return (eng.tb.tranche_totals(option["tranches"], "reduce_amounts"),
+            eng.tb.tranche_totals(option["tranches"], "allocate_amounts"))
+
+
+@pytest.mark.parametrize("sets", [{}, {"decision_input.prior_retain_pct": 85}, {"decision_input.prior_retain_pct": 90},
+                                  {"capacity.max_group_share_pct": 35},
+                                  {"decision_input.prior_retain_pct": 91, "capacity.max_group_share_pct": 100}])
+def test_every_selectable_option_respects_final_leg_caps(sets) -> None:
+    cfg = _cfg(**sets)
+    bundle = eng.build_plan(cfg)["bundle"]
+    limits = bundle["limits"]
+    for option in bundle["options"]:
+        if not option["selectable"] or option["option_id"] == "S1_HOLD":
+            continue
+        reduce_totals, allocate_totals = _final_totals(option)
+        check = eng.tb.verify_final_amounts(reduce_totals, allocate_totals, caps=limits["caps_after_rules"],
+                                            groups=limits["groups"], max_group_share_pct=limits["max_group_share_pct"])
+        assert check["ok"], (option["option_id"], check["violations"])
+    assert _options(bundle)[bundle["recommended_option_id"]]["selectable"] is True
+    assert eng.validate_bundle(bundle, cfg)["ok"] is True
+
+
+def test_cap_overrun_blocks_reduce_option_and_falls_back_to_hold() -> None:
+    within = _options(eng.build_plan(_cfg(**{"decision_input.prior_retain_pct": 85}))["bundle"])
+    assert within["S2_INDEPENDENT_REDUCE"]["selectable"] is True
+    for sets in ({"decision_input.prior_retain_pct": 90},
+                 {"decision_input.prior_retain_pct": 91, "capacity.max_group_share_pct": 100}):
+        bundle = eng.build_plan(_cfg(**sets))["bundle"]
+        s2 = _options(bundle)["S2_INDEPENDENT_REDUCE"]
+        assert s2["selectable"] is False and s2["blocked_reason"] == "LEG_CAP_EXCEEDED"
+        assert bundle["recommended_option_id"] == "S1_HOLD"
+
+
+def test_barbell_reserve_share_is_checked_on_final_amounts() -> None:
+    base = eng.build_plan(_cfg())["bundle"]
+    s5 = _options(base)["S5_SYN_GATED_BARBELL"]
+    assert base["recommended_option_id"] == "S5_SYN_GATED_BARBELL"
+    reduce_totals, allocate_totals = _final_totals(s5)
+    reserve = base["limits"]["reserve_assets"]
+    check = eng.tb.verify_final_amounts(reduce_totals, allocate_totals, reserve_assets=reserve,
+                                        min_reserve_pct=base["reserve_pct"], self_funded=True)
+    assert check["ok"] and check["reserve_share_pct"] >= D(base["reserve_pct"])
+
+    share = eng.build_plan(_cfg(**{"capacity.max_group_share_pct": 35}))["bundle"]
+    s5 = _options(share)["S5_SYN_GATED_BARBELL"]
+    assert s5["selectable"] is False and s5["blocked_reason"] == "RESERVE_SHARE_INSUFFICIENT"
+    assert share["recommended_option_id"] != "S5_SYN_GATED_BARBELL"
+    preview_reduce = eng.tb.tranche_totals(s5["blocked_preview"]["tranches"], "reduce_amounts")
+    preview_alloc = eng.tb.tranche_totals(s5["blocked_preview"]["tranches"], "allocate_amounts")
+    short = eng.tb.verify_final_amounts(preview_reduce, preview_alloc, reserve_assets=reserve, min_reserve_pct=50)
+    assert [v["code"] for v in short["violations"]] == ["RESERVE_SHARE_INSUFFICIENT"]
+
+
+def test_verify_final_amounts_codes() -> None:
+    tb = eng.tb
+    assert tb.verify_final_amounts({"ASSET_A": D(15)}, {}, caps={"ASSET_A": D(10)})["violations"][0]["code"] == "LEG_CAP_EXCEEDED"
+    assert tb.verify_final_amounts({"ASSET_X": D(1)}, {}, caps={})["violations"][0]["code"] == "LEG_CAP_EXCEEDED"
+    grouped = tb.verify_final_amounts({"ASSET_A": D(30), "ASSET_B": D(10)}, {}, groups={"ASSET_A": "G1", "ASSET_B": "G2"},
+                                      max_group_share_pct=50)
+    assert [v["code"] for v in grouped["violations"]] == ["GROUP_SHARE_EXCEEDED"]
+    reserve = tb.verify_final_amounts({"ASSET_A": D(40)}, {"BUFFER_UNIT": D(10), "ASSET_B": D(30)},
+                                      reserve_assets=["BUFFER_UNIT"], min_reserve_pct=50, self_funded=True)
+    assert [v["code"] for v in reserve["violations"]] == ["RESERVE_SHARE_INSUFFICIENT"]
+    assert reserve["reserve_share_pct"] == D(25) and reserve["required_reserve"] == D(20)
+    unfunded = tb.verify_final_amounts({"ASSET_A": D(10)}, {"ASSET_B": D("10.01")}, self_funded=True)
+    assert [v["code"] for v in unfunded["violations"]] == ["SELF_FUNDING_INSUFFICIENT"]
+    ok = tb.verify_final_amounts({"ASSET_A": D(40)}, {"BUFFER_UNIT": D(20), "ASSET_B": D(20)}, caps={"ASSET_A": D(40)},
+                                 reserve_assets=["BUFFER_UNIT"], min_reserve_pct=50, self_funded=True)
+    assert ok["ok"] is True and ok["violations"] == []
+
+
+def test_validate_paired_plan_rechecks_recorded_constraints() -> None:
+    bundle = eng.build_plan(_cfg())["bundle"]
+    plan = copy.deepcopy(_options(bundle)["S5_SYN_GATED_BARBELL"]["plan"])
+    assert eng.tb.validate_paired_plan(plan)["constraints_checked"]
+    asset = sorted(plan["tranches"][0]["reduce_amounts"])[0]
+    plan["constraints"]["leg_caps"] = {**plan["constraints"]["leg_caps"], asset: "0.01"}
+    with pytest.raises(eng.tb.TrancheError) as exc:
+        eng.tb.validate_paired_plan(plan)
+    assert exc.value.code == "LEG_CAP_EXCEEDED"
+    plan["constraints"] = ["not", "a", "mapping"]
+    with pytest.raises(eng.tb.TrancheError) as exc:
+        eng.tb.validate_paired_plan(plan)
+    assert exc.value.code == "PLAN_CONSTRAINTS_INVALID"
+
+
+def test_blocked_option_has_zero_effective_amounts_and_separate_preview(tmp_path: Path) -> None:
+    cfg = _cfg()
+    bundle = eng.build_plan(cfg)["bundle"]
+    s3 = _options(bundle)["S3_INDEPENDENT_ALLOCATE"]
+    assert s3["selectable"] is False and s3["budgets_zeroed"] is True
+    assert sum(D(str(t["budget_pct"])) for t in s3["tranches"]) == 0
+    assert all(not t["reduce_amounts"] and not t["allocate_amounts"] and t["action"] == "BLOCKED" for t in s3["tranches"])
+    assert s3["targets"] == {"reduce": [], "allocate": []} and D(str(s3["turnover_pct"])) == 0
+    preview = s3["blocked_preview"]
+    assert preview["authority"] == "preview_only_not_selectable"
+    assert sum(D(str(t["budget_pct"])) for t in preview["tranches"]) > 0
+    ledger = eng.DecisionLedger(tmp_path / "ledger")
+    ledger.propose(bundle)
+    with pytest.raises(eng.DecisionError) as exc:
+        ledger.select({"bundle_id": bundle["bundle_id"], "revision": 1, "proposal_sha256": bundle["proposal_sha256"],
+                       "option_id": "S3_INDEPENDENT_ALLOCATE", "actor": "operator"}, max_note_chars=500)
+    assert exc.value.code == "STRATEGY_FUNDING_INSUFFICIENT"
+
+    unzeroed = copy.deepcopy(bundle)
+    _options(unzeroed)["S3_INDEPENDENT_ALLOCATE"]["tranches"][0]["budget_pct"] = D(10)
+    with pytest.raises(eng.DecisionError) as exc:
+        eng.validate_bundle(unzeroed, cfg)
+    assert exc.value.code == "STRATEGY_BLOCKED_NOT_ZEROED"
+    over = copy.deepcopy(bundle)
+    s2 = _options(over)["S2_INDEPENDENT_REDUCE"]
+    first = s2["tranches"][0]
+    asset = sorted(first["reduce_amounts"])[0]
+    first["reduce_amounts"][asset] = D(str(over["limits"]["caps_after_rules"][asset])) + 1
+    with pytest.raises(eng.DecisionError) as exc:
+        eng.validate_bundle(over, cfg)
+    assert exc.value.code == "STRATEGY_LEG_CAP_EXCEEDED"
+
+
+def test_session_and_phase_inputs_match_exactly() -> None:
+    rules = _cfg()["pulse"]
+    full = {"ASSET_A": 0, "ASSET_B": 0, "ASSET_C": 0, "ASSET_D": 0}
+    for extra, code in (({"session_phase": " active"}, "PHASE_INPUT_INVALID"),
+                        ({"session_phase": "Active"}, "PHASE_INPUT_INVALID"),
+                        ({"prior_phase": "pre "}, "PHASE_INPUT_INVALID"),
+                        ({"prior_phase": 0}, "PHASE_INPUT_INVALID"),
+                        ({"session_id": "s-1 "}, "SESSION_ID_INVALID"),
+                        ({"session_id": " s-1"}, "SESSION_ID_INVALID"),
+                        ({"session_id": ""}, "SESSION_ID_INVALID")):
+        with pytest.raises(eng.DecisionError) as exc:
+            eng.evaluate_pulse(_pulse(full, **extra), rules)
+        assert exc.value.code == code, extra
+    with pytest.raises(eng.DecisionError) as exc:
+        eng.evaluate_pulse(_pulse(full), rules, session_state={"rows": 0})
+    assert exc.value.code == "SESSION_ID_REQUIRED"
+    assert eng.evaluate_pulse(_pulse(full, session_phase="closed"), rules)["phase"] == "skipped"
+
+
+def test_ledger_session_ratchet_never_loosens_reserve_or_phase(tmp_path: Path) -> None:
+    rules = _cfg()["pulse"]
+    full = {"ASSET_A": 0, "ASSET_B": 0, "ASSET_C": 0, "ASSET_D": 0}
+    ledger = eng.DecisionLedger(tmp_path / "ledger")
+    assert ledger.session_state("s-1")["rows"] == 0 and not (tmp_path / "ledger").exists()
+    tight = eng.evaluate_pulse(_pulse({**full, "ASSET_A": -1.6, "ASSET_D": -2.7}, session_id="s-1"), rules,
+                               session_state=ledger.session_state("s-1"))
+    assert tight["reserve_pct"] == D(100) and tight["session"]["ratchet"] == "ledger"
+    row = ledger.record_pulse("s-1", tight, "policy")
+    assert ledger.record_pulse("s-1", tight, "policy")["sha256"] == row["sha256"]
+    # A different spelling of the same session id (case) reads the same ratchet.
+    held = ledger.session_state("S-1")
+    assert held["rows"] == 1 and held["reserve_pct"] == D(100) and held["phase"] == "active"
+    calm = eng.evaluate_pulse(_pulse(full, session_id="S-1"), rules, session_state=held)
+    assert calm["reserve_pct"] == D(100) and calm["session"]["reserve_held_by_session"] is True
+    unbound = eng.evaluate_pulse(_pulse(full, session_id="S-1"), rules)
+    assert unbound["reserve_pct"] == D(0) and unbound["session"]["ratchet"] == "unbound_no_ledger"
+    post = eng.evaluate_pulse(_pulse(full, session_id="s-1", now="2026-01-15T15:31:00Z"), rules, session_state=held)
+    ledger.record_pulse("s-1", post, "policy")
+    with pytest.raises(eng.DecisionError) as exc:
+        eng.evaluate_pulse(_pulse(full, session_id="s-1"), rules, session_state=ledger.session_state("s-1"))
+    assert exc.value.code == "PHASE_REGRESSION_REFUSED"
+    verdict = ledger.verify()
+    assert verdict["pulses"]["ok"] is True and verdict["pulses"]["rows"] == 2
+
+
+def test_cli_refuses_invalid_arguments_before_any_write(tmp_path: Path) -> None:
+    ledger_dir = tmp_path / "ledger"
+    set_ledger = ("--set", f"ledger.dir={ledger_dir.as_posix()}")
+    no_out = _cli("--config-json", str(CONFIG), *set_ledger, "render-html")
+    assert no_out.returncode == 2 and b"OUT_REQUIRED" in no_out.stderr
+    stray = _cli("--config-json", str(CONFIG), *set_ledger, "plan", "--out", str(tmp_path / "x.html"))
+    assert stray.returncode == 2 and b"OPTION_INVALID" in stray.stderr
+    bad_sid = _cli("--config-json", str(CONFIG), *set_ledger, "--set", 'decision_input.pulse.session_id=" s-1"', "plan")
+    assert bad_sid.returncode == 2 and b"SESSION_ID_INVALID" in bad_sid.stderr
+    assert not ledger_dir.exists()
+
+
+def test_cli_persistence_block_separates_preview_from_persisted(tmp_path: Path) -> None:
+    preview = json.loads(_cli("--config-json", str(CONFIG), "plan").stdout.decode("utf-8"))
+    assert preview["persistence"]["persisted"] is False and preview["persistence"]["mode"] == "preview_unpersisted"
+    assert preview["persistence"]["proposal_row_sha256"] is None
+    ledger_dir = tmp_path / "ledger"
+    run = _cli("--config-json", str(CONFIG), "--set", f"ledger.dir={ledger_dir.as_posix()}",
+               "--set", 'decision_input.pulse.session_id="s-1"', "plan")
+    assert run.returncode == 0, run.stderr.decode("utf-8")
+    doc = json.loads(run.stdout.decode("utf-8"))
+    persisted = doc["persistence"]
+    assert persisted["persisted"] is True and persisted["mode"] == "persisted_proposal"
+    assert len(persisted["proposal_row_sha256"]) == 64
+    assert persisted["proposal_row_sha256"] == doc["receipt"]["proposal_row_sha256"]
+    assert persisted["proposal_sha256"] == doc["bundle"]["proposal_sha256"]
+    assert doc["pulse"]["session"]["checkpoint_sha256"]
+    verify = json.loads(_cli("--config-json", str(CONFIG), "--set", f"ledger.dir={ledger_dir.as_posix()}",
+                             "verify-ledger").stdout.decode("utf-8"))
+    assert verify["ok"] is True and verify["pulses"]["rows"] == 1
+
+
+def _export_harness(html: str, option_id: str) -> dict:
+    import re
+    import shutil
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed; the export gate JavaScript is not_run")
+    data = re.search(r'<script type="application/json" id="pwos-decision-data">(.*?)</script>', html, re.S).group(1)
+    funcs = re.search(r"(  function exportGate\(d\) \{.*?)  var gate = exportGate\(data\);", html, re.S).group(1)
+    script = (funcs + "\nvar data = JSON.parse(require('fs').readFileSync(0, 'utf8'));\n"
+              f"process.stdout.write(JSON.stringify({{gate: exportGate(data), doc: selectionDoc(data, {json.dumps(option_id)})}}));\n")
+    run = subprocess.run([node, "-e", script], input=data.encode("utf-8"), capture_output=True, shell=False,
+                         creationflags=NO_WINDOW, timeout=60)
+    assert run.returncode == 0, run.stderr.decode("utf-8")
+    return json.loads(run.stdout.decode("utf-8"))
+
+
+def test_html_export_requires_persisted_proposal(tmp_path: Path) -> None:
+    preview_out = tmp_path / "preview.html"
+    assert _cli("--config-json", str(CONFIG), "render-html", "--out", str(preview_out)).returncode == 0
+    preview = _export_harness(preview_out.read_text(encoding="utf-8"), "S5_SYN_GATED_BARBELL")
+    assert preview["gate"] == {"ok": False, "reason": "PREVIEW_NOT_PERSISTED"} and preview["doc"] is None
+
+    persisted_out = tmp_path / "persisted.html"
+    run = _cli("--config-json", str(CONFIG), "--set", f"ledger.dir={(tmp_path / 'ledger').as_posix()}",
+               "render-html", "--out", str(persisted_out))
+    assert run.returncode == 0, run.stderr.decode("utf-8")
+    html = persisted_out.read_text(encoding="utf-8")
+    persisted = _export_harness(html, "S5_SYN_GATED_BARBELL")
+    assert persisted["gate"]["ok"] is True
+    selection = persisted["doc"]["selection"]
+    assert selection["option_id"] == "S5_SYN_GATED_BARBELL" and selection["actor"] == "operator"
+    assert _export_harness(html, "S3_INDEPENDENT_ALLOCATE")["doc"] is None
+    sel_file = tmp_path / "sel.json"
+    sel_file.write_text(json.dumps(persisted["doc"]), encoding="utf-8")
+    chosen = _cli("--config-json", str(CONFIG), "--input-json", str(sel_file),
+                  "--set", f"ledger.dir={(tmp_path / 'ledger').as_posix()}", "select")
+    assert chosen.returncode == 0, chosen.stderr.decode("utf-8")

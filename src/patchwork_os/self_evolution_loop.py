@@ -292,12 +292,15 @@ class EvolutionLoop:
         if packet_path.read_bytes() != raw:
             raise EvidenceRefusal("PACKET_REOPEN_MISMATCH", packet_path.name)
         submitted = len(packet_doc.get("runtime_acceptance", {}).get("receipts", []) or [])
+        # LearningAcceptance is computed ONCE from the persisted packet and that exact verdict is what the
+        # ledger, the return value, report and qualify see; the caller's claimed status is only an input.
+        learning = learning_acceptance(packet)
         event = self.ledger.append(lambda rows: {
             "kind": "learning_event", "event_id": f"evt-{len(rows) + 1:06d}-{packet_sha[:8]}",
             "task_id": packet["task_id"], "tags": packet["tags"], "result": packet["result"], "surface": surface,
             "packet_sha256": packet_sha, "packet_path": packet_path.name, "submitted_receipt_claim_count": submitted,
-            "learning_status": packet["learning_acceptance"]["status"], "lessons": packet.get("lessons", []),
-            "outcome": None,
+            "learning_status": learning["status"], "learning_reason": learning.get("reason"),
+            "lessons": packet.get("lessons", []), "outcome": None,
         })
         receipt = {
             "schema_version": 1, "kind": "executed_observation", "issuer": self.issuer, "surface": surface,
@@ -309,13 +312,56 @@ class EvolutionLoop:
         }
         validate_receipt(receipt, issuer=self.issuer, task_id=packet["task_id"])
         self.receipts.append(receipt)
+        runtime = runtime_acceptance(event, [receipt])
         return {"event": event, "receipt": receipt,
-                "runtime_acceptance": runtime_acceptance(event, [receipt]),
-                "learning_acceptance": learning_acceptance(packet),
-                "mode": derive_mode({**packet, "runtime_acceptance": {"status": runtime_acceptance(event, [receipt])["status"]}})}
+                "runtime_acceptance": runtime,
+                "learning_acceptance": learning,
+                "mode": derive_mode({**packet, "runtime_acceptance": {"status": runtime["status"]},
+                                     "learning_acceptance": {"status": learning["status"]}})}
 
     def _receipt_rows(self) -> List[Dict[str, Any]]:
         return [{k: v for k, v in r.items() if k not in ("utc", "prev_sha256", "sha256")} for r in self.receipts.rows()]
+
+    def _stored_packet(self, event: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+        """Re-open the packet an event is bound to; ``None`` when it is missing or its digest differs."""
+        name = str(event.get("packet_path", ""))
+        if not re.fullmatch(r"[0-9a-f]{16}\.json", name):
+            return None
+        path = self.state_dir / "packets" / name
+        if not path.is_file():
+            return None
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != event.get("packet_sha256"):
+            return None
+        try:
+            doc = json.loads(raw.decode("utf-8"))
+        except ValueError:
+            return None
+        return doc if isinstance(doc, dict) else None
+
+    def event_learning(self, event: Mapping[str, Any]) -> Dict[str, Any]:
+        """LearningAcceptance re-derived from the stored packet (legacy rows included).
+
+        The recomputed verdict is authoritative; a row only stays ``verified`` when the stored packet
+        still verifies AND the recorded status agrees, so an older row written from the caller's claim
+        (e.g. ``verified`` with ``lessons: []``) is reported as ``not_run``.
+        """
+        recorded = event.get("learning_status")
+        packet = self._stored_packet(event)
+        if packet is None:
+            return {"status": "not_run", "recorded": recorded,
+                    "reason": "LEARNING_PACKET_UNAVAILABLE: stored packet missing or digest mismatch"}
+        try:
+            computed = learning_acceptance(packet)
+        except (KeyError, TypeError, AttributeError):
+            return {"status": "not_run", "recorded": recorded, "reason": "LEARNING_PACKET_INVALID"}
+        status = computed["status"]
+        if status == "verified" and recorded != "verified":
+            status = recorded if recorded in ACCEPTANCE_STATES else "not_run"
+        out = {"status": status, "recorded": recorded, "recorded_matches": recorded == computed["status"]}
+        if computed.get("reason"):
+            out["reason"] = computed["reason"]
+        return out
 
     def report(self) -> Dict[str, Any]:
         events = [r for r in self.ledger.rows() if r.get("kind") == "learning_event"]
@@ -323,10 +369,14 @@ class EvolutionLoop:
         known = {e["event_id"] for e in events}
         rows = []
         for e in events:
-            rows.append({"event_id": e["event_id"], "task_id": e["task_id"], "surface": e["surface"],
-                         "attestation": attestation_verdict(e, receipts),
-                         "runtime_acceptance": runtime_acceptance(e, receipts)["status"],
-                         "learning_status": e["learning_status"]})
+            learning = self.event_learning(e)
+            row = {"event_id": e["event_id"], "task_id": e["task_id"], "surface": e["surface"],
+                   "attestation": attestation_verdict(e, receipts),
+                   "runtime_acceptance": runtime_acceptance(e, receipts)["status"],
+                   "learning_status": learning["status"], "learning_recorded_status": learning["recorded"]}
+            if learning.get("reason"):
+                row["learning_reason"] = learning["reason"]
+            rows.append(row)
         return {"ledger": self.ledger.verify(), "receipts_ledger": self.receipts.verify(), "events": rows,
                 "orphan_receipts": sorted(r["event_id"] for r in receipts if r.get("event_id") not in known)}
 
@@ -347,7 +397,7 @@ class EvolutionLoop:
             overlap = len(wanted & {t.casefold() for t in e.get("tags", [])})
             if not overlap:
                 continue
-            standing = 0 if e.get("result") != "failure" and e.get("learning_status") != "blocked" else 1
+            standing = 0 if e.get("result") != "failure" and self.event_learning(e)["status"] != "blocked" else 1
             ranked.append((-overlap, standing, -idx, e))
         ranked.sort(key=lambda t: t[:3])
         return [{"event_id": e["event_id"], "task_id": e["task_id"], "tags": e["tags"], "result": e["result"],

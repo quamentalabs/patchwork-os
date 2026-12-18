@@ -133,3 +133,48 @@ def test_cli_validate_reports_learning_and_runtime_separately(tmp_path: Path, ca
     assert out["runtime_acceptance"]["status"] == "not_run"
     assert out["learning_acceptance"]["status"] == "verified"
     assert sel.main(["--config-json", str(CONFIG), "--set", "authority=apply", "validate"]) == 2
+
+
+# ---------------------------------------------------------------------------
+# R2 regression: one LearningAcceptance verdict end to end (F03).
+# ---------------------------------------------------------------------------
+
+def test_empty_lessons_stay_unverified_in_ledger_report_and_qualify(tmp_path: Path) -> None:
+    cfg = _config(tmp_path, ["{python}", "-c", "print('observation ok')"])
+    loop = sel.EvolutionLoop(cfg)
+    hollow = {**copy.deepcopy(PACKET), "lessons": []}
+    result = loop.run(hollow, "probe")
+    assert result["runtime_acceptance"]["status"] == "verified"
+    assert result["learning_acceptance"]["status"] == "not_run"
+    assert result["event"]["learning_status"] == "not_run"
+    assert result["event"]["learning_reason"].startswith("LEARNING_UNSUPPORTED")
+    row = loop.report()["events"][0]
+    assert row["learning_status"] == "not_run" and row["learning_recorded_status"] == "not_run"
+    loop.record_outcome(result["event"]["event_id"], "adopted", ["none observed"])
+    verdict = loop.qualify()
+    assert verdict["verdict"] == "ineligible" and verdict["reasons"] == ["LEARNING_NOT_VERIFIED"]
+
+
+def test_legacy_row_with_claimed_status_is_rejudged_from_stored_packet(tmp_path: Path) -> None:
+    cfg = _config(tmp_path, ["{python}", "-c", "print('observation ok')"])
+    loop = sel.EvolutionLoop(cfg)
+    result = loop.run({**copy.deepcopy(PACKET), "lessons": []}, "probe")
+    # Simulate a row written by the old code path: the caller's claim copied into the ledger.
+    legacy = {**result["event"], "learning_status": "verified"}
+    learning = loop.event_learning(legacy)
+    assert learning["status"] == "not_run" and learning["recorded"] == "verified"
+    assert learning["recorded_matches"] is False
+    missing = loop.event_learning({**legacy, "packet_path": "0000000000000000.json"})
+    assert missing["status"] == "not_run" and missing["reason"].startswith("LEARNING_PACKET_UNAVAILABLE")
+    escaped = loop.event_learning({**legacy, "packet_path": "../outside.json"})
+    assert escaped["status"] == "not_run"
+    packet_file = Path(cfg["state_dir"]) / "packets" / result["event"]["packet_path"]
+    packet_file.write_bytes(packet_file.read_bytes() + b" ")
+    assert loop.event_learning(legacy)["reason"].startswith("LEARNING_PACKET_UNAVAILABLE")
+
+    (tmp_path / "good").mkdir()
+    good = sel.EvolutionLoop(_config(tmp_path / "good", ["{python}", "-c", "print('observation ok')"]))
+    kept = good.run(PACKET, "probe")
+    assert kept["receipt"]["result_code"] == "PASS"
+    assert good.event_learning(kept["event"])["status"] == "verified"
+    assert good.event_learning({**kept["event"], "learning_status": "not_run"})["status"] == "not_run"

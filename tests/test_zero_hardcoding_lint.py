@@ -35,9 +35,11 @@ def test_each_rule_fires_once_and_docstrings_are_ignored() -> None:
 def test_cli_layer_rule_and_shared_scaffold() -> None:
     bare = "import argparse\np = argparse.ArgumentParser()\np.add_argument('--config-json')\n"
     findings = z.lint_python_source("tool.py", bare, check_cli_layers=True)
-    assert [f["code"] for f in findings] == ["HC005_CLI_LAYERS_MISSING"]
+    assert [f["code"] for f in findings] == ["HC005_CLI_LAYERS_MISSING", "HC006_CLI_RESOLVER_BYPASS"]
     assert "--input-json" in findings[0]["excerpt"] and "--set" in findings[0]["excerpt"]
-    shared = "import argparse\nfrom .config_loader import add_three_layer_cli_arguments\np = argparse.ArgumentParser()\n"
+    shared = ("import argparse\nfrom .config_loader import add_three_layer_cli_arguments, resolve_locked_config\n"
+              "p = argparse.ArgumentParser()\nadd_three_layer_cli_arguments(p)\n"
+              "cfg = resolve_locked_config(a.config_json, a.input_json, a.manual_set, expected_kind='k')\n")
     assert z.lint_python_source("tool.py", shared, check_cli_layers=True) == []
 
 
@@ -73,3 +75,61 @@ def test_repository_source_is_clean_under_example_config(capsys) -> None:
     assert out["finding_count"] == 0, out["reports"]
     assert code == 0
     assert z.main(["--config-json", str(CONFIG), "--set", "kind=other", "all"]) == 2
+
+
+# ---------------------------------------------------------------------------
+# R2 regressions: one resolver for every delegated CLI (F08 root) and scope completeness (F09).
+# ---------------------------------------------------------------------------
+
+def test_legacy_resolver_in_a_cli_is_reported() -> None:
+    legacy = ("import argparse\nfrom .config_loader import add_three_layer_cli_arguments, load_layered_config\n"
+              "p = argparse.ArgumentParser()\nadd_three_layer_cli_arguments(p)\n"
+              "cfg = load_layered_config(defaults={}, config_json=None)\n")
+    findings = z.lint_python_source("tool.py", legacy, check_cli_layers=True)
+    assert [(f["code"], f["excerpt"]) for f in findings] == [("HC006_CLI_RESOLVER_BYPASS", "load_layered_config")]
+    assert z.lint_python_source("lib.py", legacy, check_cli_layers=False) == []
+
+
+def test_cli_scope_covers_every_delegated_command() -> None:
+    from patchwork_os.cli import DELEGATED_COMMANDS
+    scope = set(json.loads(CONFIG.read_text(encoding="utf-8"))["hardcode"]["cli_scope"])
+    assert scope == {f"src/patchwork_os/{module}.py" for module in DELEGATED_COMMANDS.values()}
+
+
+def test_missing_or_empty_required_roots_are_findings_not_a_clean_pass(tmp_path: Path, capsys) -> None:
+    hard = {"source_roots": ["src"]}
+    missing = z.lint_hardcoding(tmp_path, hard)
+    assert missing["files_scanned"] == 0
+    assert [f["code"] for f in missing["findings"]] == ["SC001_REQUIRED_ROOT_MISSING", "SC003_SCOPE_EMPTY"]
+    (tmp_path / "src").mkdir()
+    empty = z.lint_hardcoding(tmp_path, hard)
+    assert [f["code"] for f in empty["findings"]] == ["SC002_REQUIRED_ROOT_EMPTY", "SC003_SCOPE_EMPTY"]
+    (tmp_path / "src" / "m.py").write_text("X = 1\n", encoding="utf-8")
+    clean = z.lint_hardcoding(tmp_path, hard)
+    assert clean["finding_count"] == 0 and clean["files_scanned"] == 1
+    assert clean["scope"]["entries"] == [{"root": "src", "kind": "required", "present": True, "files": 1}]
+
+    sprawl = {"hook_roots": ["helpers", "hooks"], "optional_roots": ["hooks"], "runtime_prefixes": ["codex"]}
+    no_helpers = z.lint_hook_sprawl(tmp_path, sprawl)
+    assert [f["code"] for f in no_helpers["findings"]] == ["SC001_REQUIRED_ROOT_MISSING", "SC003_SCOPE_EMPTY"]
+    optional_only = z.lint_hook_sprawl(tmp_path, {**sprawl, "optional_roots": ["helpers", "hooks"]})
+    assert optional_only["finding_count"] == 0 and optional_only["scope"]["empty_optional_scope"] is True
+    (tmp_path / "helpers").mkdir()
+    (tmp_path / "helpers" / "status.js").write_text("console.log(1)\n", encoding="utf-8")
+    present = z.lint_hook_sprawl(tmp_path, sprawl)
+    assert present["finding_count"] == 0 and present["files_scanned"] == 1
+    for bad, code in (({"source_roots": ["../outside"]}, "SCOPE_ROOT_ESCAPES_REPO"),
+                      ({"source_roots": ["src"], "optional_roots": ["other"]}, "OPTIONAL_ROOT_NOT_IN_SCOPE"),
+                      ({"source_roots": "src"}, "SCOPE_INVALID")):
+        with pytest.raises(ConfigRefusal) as exc:
+            z.lint_hardcoding(tmp_path, bad)
+        assert exc.value.code == code
+    with pytest.raises(ConfigRefusal) as exc:
+        z.lint_hardcoding(tmp_path / "absent", hard)
+    assert exc.value.code == "REPO_ROOT_MISSING"
+
+    empty_root = tmp_path / "empty-checkout"
+    empty_root.mkdir()
+    assert z.main(["--config-json", str(CONFIG), "--set", f"repo_root={empty_root.as_posix()}", "all"]) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is False and all(r["files_scanned"] == 0 for r in out["reports"])

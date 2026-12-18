@@ -28,7 +28,9 @@ Entry points: `python -m patchwork_os.decision_cmd_engine --config-json config/d
 - Capacity is computed once from opening inventory; the retain percentage and the minimum reducible amount can only ratchet tighter.
 - Every paired tranche carries both legs, the reduce set never intersects the allocate set (per tranche and across the plan), the asset list equals the union of both legs, and cumulative allocation never exceeds cumulative reduce proceeds.
 - The bundle holds exactly five options: one hold, two independent, two synergy options whose parents are at least two distinct non-synergy options. Scores, tiers and strengths are recomputed by the validator.
-- Pulse phases advance `pre < active < post` and never regress; ratchet levels are non-decreasing and the reserve amount never loosens.
+- Pulse phases advance `pre < active < post` and never regress; ratchet levels are non-decreasing and the reserve amount never loosens. Phase and session inputs match exactly (no trimming); a session id outside `[A-Za-z0-9][A-Za-z0-9._:-]{0,127}` is refused with `SESSION_ID_INVALID`. With a ledger, every pulse of a session is checkpointed in `pulses.jsonl`, and a later pulse can neither lower the held phase nor the held reserve percentage or amount.
+- Every non-hold option is verified on its final post-adjustment amounts: each leg total stays within `caps_after_rules` (`LEG_CAP_EXCEEDED`), group shares stay within the configured maximum (`GROUP_SHARE_EXCEEDED`), synergy allocation stays self-funded (`SELF_FUNDING_INSUFFICIENT`) and the gated barbell keeps its reserve share (`RESERVE_SHARE_INSUFFICIENT`). A violating option is blocked and never recommended; `validate_bundle` re-runs the same check from the bundle `limits`.
+- A blocked option carries zero effective budget and zero amounts (`budgets_zeroed: true`); its would-be plan is kept only under `blocked_preview` with `authority: preview_only_not_selectable`, and `select` still refuses it.
 
 ## Skeleton Procedure (Ordered Stages)
 
@@ -54,13 +56,14 @@ Append the bundle to `proposals.jsonl`, record exactly one choice per bundle in 
 
 ### Stage 6: Close the Loop With Bounded Calibration
 
-Feed measured counterfactual outcomes against the hold option into the calibrator. It proposes at most one step per epoch, only with enough measured records, marks weights without observations as bootstrapped, and emits a rollback condition. Apply a proposal only by editing the config layer.
+Feed measured counterfactual outcomes against the hold option into the calibrator. It proposes at most one step per epoch, only with enough measured records, marks weights without observations as bootstrapped, and emits a rollback condition. A non-hold record whose return series is `null` or empty is unmeasured and never counted (a hold record's return is 0 by definition). Weight moves only from a strictly worse source to a strictly better one on the performance metric (Brier, then hit rate); ties and a best source already at its upper bound produce no move, with the reason recorded in `weight_move_reason`. Apply a proposal only by editing the config layer.
 
 ## Artifacts and Verification Gates
 
 - `plan.json` and `receipt.json` (config, input and effective digests, bundle digest, `orders_submitted: false`) written into a new directory via staged rename.
-- `proposals.jsonl` and `decisions.jsonl` hash chains; `verify-ledger` must report both chains intact.
-- Self-contained `decision_cmd.html` rendered from the plan with zero external assets.
+- `proposals.jsonl`, `decisions.jsonl` and `pulses.jsonl` hash chains; `verify-ledger` must report every chain intact.
+- Self-contained `decision_cmd.html` rendered from the plan with zero external assets. It builds a `select` input document only for a persisted proposal (`persistence.mode: persisted_proposal` with a proposal row digest bound to the bundle); an unpersisted preview is shown with `PREVIEW_NOT_PERSISTED` and its export stays disabled.
+- Argument errors (`OUT_REQUIRED`, `OPTION_INVALID`, `OUT_DIR_EXISTS`, `SESSION_ID_INVALID`) are refused before any ledger or output directory is created.
 - Determinism gate: three runs of `plan` on the same layers produce byte-identical output.
 - Calibration proposal document with evidence counts, bootstrapped sources and the rollback rule.
 
