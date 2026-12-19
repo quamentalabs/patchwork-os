@@ -27,7 +27,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import posixpath
 import re
+import shlex
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 CANONICAL_RUNTIMES: tuple[str, ...] = ("cc", "codex", "agy", "muse", "kiro")
@@ -700,13 +702,63 @@ def evaluate_core_hook_gate(
     raise ValueError(f"Unknown hook_id: {hook_id!r}")
 
 
+def normalize_posix_target_root(root: str) -> str:
+    """Normalize the explicit destination independently of the rendering host."""
+    if (not isinstance(root, str) or not root.startswith("/") or root.startswith("//")
+            or any(c in root for c in "\\\x00\n\r")):
+        raise ValueError("POSIX_TARGET_ROOT_INVALID")
+    return posixpath.normpath(root)
+
+
+def posix_interpreter(value: str) -> str:
+    """An override names one executable, either absolute or found on PATH."""
+    if isinstance(value, str) and value.startswith("/"):
+        executable = normalize_posix_target_root(value)
+        if executable != "/":
+            return executable
+    elif isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.+-]*", value):
+        return value
+    raise ValueError("POSIX_INTERPRETER_INVALID")
+
+
+def project_posix_hook_command(command: str, *, target_root: Optional[str] = None,
+                               interpreter_override: Optional[str] = None) -> str:
+    """Project a Python script invocation. Preserve unrelated commands verbatim."""
+    if target_root is None and interpreter_override is None:
+        return command
+    # Preserve foreign path separators through POSIX tokenization.
+    args = shlex.split(re.sub(r"\\(?=[\w.-])", r"\\\\", command))
+    if not args or not re.fullmatch(r"pythonw?[0-9.]*(?:\.exe)?", posixpath.basename(args[0].replace("\\", "/"))):
+        return command
+    if interpreter_override is not None:
+        args[0] = posix_interpreter(interpreter_override)
+    if target_root is not None:
+        root = normalize_posix_target_root(target_root)
+        for index, arg in enumerate(args[1:], 1):
+            if arg.endswith(".py"):
+                script = arg.replace("\\", "/")
+                target = posixpath.normpath(posixpath.join(root, script))
+                if (":" in script or script.startswith("//") or ".." in script.split("/")
+                        or posixpath.commonpath([root, target]) != root):
+                    raise ValueError("POSIX_SCRIPT_OUTSIDE_TARGET")
+                args[index] = target
+                break
+    return shlex.join(args)
+
+
 def render_kiro_hook_files(
     *,
     repo_root: str = "/workspace/patchwork-os",
     interpreter: str = "pythonw",
+    interpreter_override: Optional[str] = None,
 ) -> Dict[str, Dict[str, Any]]:
     """Render Kiro v1 hook files (`.kiro/hooks/<hook_id>.json`) for all 8 core hooks."""
     root = repo_root.rstrip("/\\").replace("\\", "/")
+    posix = interpreter_override is not None or (repo_root.startswith("/") and not repo_root.startswith("//"))
+    if posix:
+        root = normalize_posix_target_root(repo_root)
+    if interpreter_override is not None:
+        interpreter = shlex.quote(posix_interpreter(interpreter_override))
     files: Dict[str, Dict[str, Any]] = {}
     for contract in EIGHT_CORE_HOOK_CONTRACTS:
         hid = contract["hook_id"]
@@ -719,9 +771,12 @@ def render_kiro_hook_files(
         }
         if "matcher" in contract:
             entry["matcher"] = contract["matcher"]
+        script = posixpath.join(root, "scripts/hooks", hid.replace("-", "_") + ".py")
+        if posix:
+            script = shlex.quote(script)
         entry["action"] = {
             "type": "command",
-            "command": f"{interpreter} -X utf8 -B {root}/scripts/hooks/{hid.replace('-', '_')}.py --runtime kiro",
+            "command": f"{interpreter} -X utf8 -B {script} --runtime kiro",
         }
         entry["timeout"] = 10
         entry["enabled"] = True

@@ -285,11 +285,111 @@ def required_gross(risk_assets: Sequence[str], reserve_pct: Any, buffer_asset: O
     return ceil_cent(gross)
 
 
-def coverage(caps: Mapping[str, Decimal], reduces: Sequence[str], gross: Decimal) -> Dict[str, Any]:
-    selected = [caps.get(a, Decimal(0)) for a in reduces]
-    equal_weight = (min(selected) * len(selected)) if selected else Decimal(0)
-    return {"aggregate": sum(selected, Decimal(0)), "equal_weight": equal_weight, "gross": gross,
-            "sufficient": bool(selected) and equal_weight >= gross}
+def coverage(caps: Mapping[str, Decimal], reduces: Sequence[str], gross: Decimal, *,
+             allocation_mode: str = "equal_weight", per_slot_floor: Any = 0) -> Dict[str, Any]:
+    if allocation_mode not in ("equal_weight", "capacity_weighted"):
+        raise TrancheError("ALLOCATION_MODE_INVALID", str(allocation_mode))
+    if len(set(reduces)) != len(reduces):
+        raise TrancheError("DUPLICATE_SLOT")
+    selected = [floor_places(dec(caps.get(a, 0), a), 2) for a in reduces]
+    minimum = ceil_cent(dec(per_slot_floor, "per_slot_floor"))
+    if minimum < 0:
+        raise TrancheError("SLOT_FLOOR_INVALID")
+    aggregate = sum(selected, Decimal(0))
+    equal_weight = min(selected) * len(selected) if selected else Decimal(0)
+    available = aggregate if allocation_mode == "capacity_weighted" else equal_weight
+    fits = bool(selected) and min(selected) >= minimum and minimum * len(selected) <= gross <= available
+    return {"aggregate": aggregate, "equal_weight": equal_weight, "gross": gross, "sufficient": fits,
+            "allocation_mode": allocation_mode, "per_slot_floor": minimum}
+
+
+def capacity_weighted_legs(total: Any, caps: Mapping[str, Any], *, per_slot_floor: Any) -> Dict[str, Decimal]:
+    """Pin small shares to the floor, then apportion remaining cents by largest remainder."""
+    amount = dec(total, "total")
+    if amount != amount.quantize(CENT):
+        raise TrancheError("SUBCENT_BUDGET")
+    check = coverage(caps, list(caps), amount, allocation_mode="capacity_weighted", per_slot_floor=per_slot_floor)
+    if not check["sufficient"]:
+        raise TrancheError("CAPACITY_INSUFFICIENT")
+    floor = int(check["per_slot_floor"] * 100)
+    remaining = int(amount * 100)
+    weights = {a: int(dec(v, a) * 100) for a, v in caps.items()}
+    cents: Dict[str, int] = {}
+    while weights:
+        mass = sum(weights.values())
+        pinned = [a for a, w in weights.items() if remaining * w < floor * mass]
+        if not pinned:
+            break
+        for a in pinned:
+            cents[a] = floor
+            remaining -= floor
+            del weights[a]
+    shares = {a: divmod(remaining * w, mass) if mass else (0, 0) for a, w in weights.items()}
+    cents.update({a: pair[0] for a, pair in shares.items()})
+    extra = remaining - sum(pair[0] for pair in shares.values())
+    for a in sorted(shares, key=lambda a: (-shares[a][1], a))[:extra]:
+        cents[a] += 1
+    return {a: CENT * cents[a] for a in caps}
+
+
+def search_capacity_basket(ranked: Sequence[str], caps: Mapping[str, Decimal], targets: Iterable[Decimal],
+                           *, basket_limit: int, per_slot_floor: Any, groups: Optional[Mapping[str, str]] = None,
+                           max_group_share_pct: Any = None) -> Dict[str, Any]:
+    """Find a funded basket, honoring group ceilings before apportioning cents.
+
+    A group's incremental usable capacity decreases as slots fill it. Taking the
+    largest such increments gives a fallback when the ranked prefix falls short.
+    """
+    floor = ceil_cent(dec(per_slot_floor, "per_slot_floor"))
+    if floor <= 0 or basket_limit < 1:
+        raise TrancheError("CAPACITY_LIMIT_INVALID")
+    share = dec(max_group_share_pct, "max_group_share_pct") / 100 if groups else Decimal(1)
+    if not 0 < share <= 1:
+        raise TrancheError("GROUP_SHARE_INVALID")
+    eligible = [a for a in ranked if caps.get(a, 0) >= floor]
+    group = {a: (groups or {}).get(a, f"__solo__{a}") for a in eligible}
+    for target in sorted(set(targets), reverse=True):
+        limit = floor_places(target * share, 2)
+        count = min(basket_limit, int(target // floor))
+        room: Dict[str, Decimal] = {}
+        slots: Dict[str, int] = {}
+        increments: Dict[str, Decimal] = {}
+        for a in sorted(eligible, key=lambda a: -caps[a]):
+            key = group[a]
+            if slots.get(key, 0) * floor + floor > limit:
+                continue
+            slots[key] = slots.get(key, 0) + 1
+            remaining = room.get(key, limit)
+            increments[a] = min(remaining, floor_places(caps[a], 2))
+            room[key] = remaining - increments[a]
+        ranked_fit = [a for a in eligible if a in increments][:count]
+        largest = sorted(increments, key=lambda a: -increments[a])[:count]
+        for chosen in (ranked_fit, largest):
+            members: Dict[str, List[str]] = {}
+            for a in chosen:
+                members.setdefault(group[a], []).append(a)
+            available = sum(min(limit, sum(floor_places(caps[a], 2) for a in items)) for items in members.values())
+            if not chosen or available < target:
+                continue
+            # Freeze groups that hit the ceiling and redistribute their excess to the rest.
+            pending = {a: caps[a] for a in chosen}
+            legs: Dict[str, Decimal] = {}
+            notes = []
+            while pending:
+                proposed = capacity_weighted_legs(target - sum(legs.values()), pending, per_slot_floor=floor)
+                over = [k for k, items in members.items() if sum(proposed.get(a, 0) for a in items) > limit]
+                if not over:
+                    legs.update(proposed)
+                    break
+                for key in over:
+                    subset = {a: pending.pop(a) for a in members[key]}
+                    legs.update(capacity_weighted_legs(limit, subset, per_slot_floor=floor))
+                    notes.append({"group": key, "rule": "GROUP_SHARE_CAPPED", "to": limit})
+            return {"selected": chosen, "target": target, "feasible": True, "amounts": legs,
+                    "group_share": notes,
+                    "disclosed": [{"asset": a, "rule": "CAPACITY_LIMIT"} for a in ranked if a not in legs]}
+    return {"selected": [], "target": None, "feasible": False, "amounts": {}, "group_share": [],
+            "disclosed": [{"asset": a, "rule": "CAPACITY_INSUFFICIENT"} for a in ranked]}
 
 
 # ---------------------------------------------------------------------------
@@ -484,6 +584,11 @@ def split_cents(total: Any, count: int) -> List[Decimal]:
     return [Decimal(base + (1 if i < rem else 0)) / 100 for i in range(int(count))]
 
 
+def _step_budgets(count: int) -> List[Decimal]:
+    """Apportion 100 percent in four-place units without accumulating rounding error."""
+    return [part * CENT for part in split_cents(Decimal(100) / CENT, count)]
+
+
 def leg_schedule(total: Any, count: int, min_leg: Any, *, consolidate_to: str = "first") -> Dict[str, Any]:
     """Spread one leg; if any part would fall below ``min_leg`` the whole leg moves to one tranche."""
     parts = split_cents(total, count)
@@ -543,7 +648,11 @@ def plan_paired_tranches(
         raise TrancheError("TRANCHE_TIMES_MISMATCH", f"{len(times)} != {count}")
     r_sched = {a: leg_schedule(v, count, min_leg, consolidate_to="first") for a, v in sorted(reduce_legs.items())}
     a_sched = {a: leg_schedule(v, count, min_leg, consolidate_to="last") for a, v in sorted(allocate_legs.items())}
-    budget = round_half_up(Decimal(100) / count, 4)
+    # Spend residual cents late so differently sized sets cannot overdraw early steps.
+    for schedule in a_sched.values():
+        if not schedule["consolidated"]:
+            schedule["parts"].reverse()
+    budgets = _step_budgets(count)
     tranches = []
     for i in range(count):
         tranches.append({
@@ -554,7 +663,7 @@ def plan_paired_tranches(
             "allocate_assets": sorted(allocate_legs),
             "assets": sorted(set(reduce_legs) | set(allocate_legs)),
             "execution_order": execution_order,
-            "budget_pct": budget,
+            "budget_pct": budgets[i],
             "reduce_amounts": {a: r_sched[a]["parts"][i] for a in sorted(r_sched)},
             "allocate_amounts": {a: a_sched[a]["parts"][i] for a in sorted(a_sched)},
         })
@@ -610,6 +719,9 @@ def validate_paired_plan(plan: Mapping[str, Any], *, action: str = PAIRED_ACTION
             raise TrancheError("ALLOCATE_EXCEEDS_PROCEEDS", f"tranche {t.get('tranche')}: {cum_a} > {cum_r}")
     if union_r & union_a:
         raise TrancheError("REDUCE_ALLOCATE_OVERLAP", ",".join(sorted(union_r & union_a)))
+    budgets = [dec(t.get("budget_pct"), "budget_pct") for t in tranches]
+    if not all(0 <= value <= 100 for value in budgets) or sum(budgets) != 100:
+        raise TrancheError("BUDGET_SUM_INVALID")
     limits = plan.get("constraints")
     final = None
     if limits is not None:
@@ -634,10 +746,10 @@ def single_sided_tranches(legs: Mapping[str, Any], *, tranche_count: int, min_le
     """Tranches for one-sided options (reduce-only or allocate-only)."""
     count = int(tranche_count)
     sched = {a: leg_schedule(v, count, min_leg) for a, v in sorted(legs.items())}
-    budget = round_half_up(Decimal(100) / count, 4)
+    budgets = _step_budgets(count)
     key = "reduce_amounts" if action == REDUCE_ONLY_ACTION else "allocate_amounts"
     return [{"tranche": i + 1, "time": times[i] if times else None, "action": action,
-             "assets": sorted(legs), "budget_pct": budget,
+             "assets": sorted(legs), "budget_pct": budgets[i],
              key: {a: sched[a]["parts"][i] for a in sorted(sched)}} for i in range(count)]
 
 

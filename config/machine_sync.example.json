@@ -17,6 +17,8 @@
   "max_manual_overrides": 2,
   "allowed_subcommands": ["resolve-plan", "audit", "verify-parity", "sync"],
   "repo_root": ".",
+  "target_root": null,
+  "interpreter_override": null,
   "runtimes": ["cc", "codex", "agy", "kiro", "muse"],
   "surfaces": ["host_rules", "statusline", "hooks", "skills", "mcp"],
   "sources": {

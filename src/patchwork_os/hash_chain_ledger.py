@@ -164,7 +164,7 @@ class HashChainLedger:
         self._clock = clock or (lambda: datetime.now(timezone.utc))
 
     # -- reading ---------------------------------------------------------
-    def _scan(self, raw: bytes) -> tuple[List[Dict[str, Any]], int, Optional[bytes]]:
+    def _scan(self, raw: bytes, *, strict: bool = False) -> tuple[List[Dict[str, Any]], int, Optional[bytes]]:
         """Return (rows, good_offset, torn_tail) or raise LEDGER_INVALID_AT_<offset>."""
         rows: List[Dict[str, Any]] = []
         prev = GENESIS
@@ -179,7 +179,9 @@ class HashChainLedger:
             line = raw[offset:nl]
             try:
                 row = json.loads(line.decode("utf-8"))
-            except (UnicodeDecodeError, ValueError):
+                if strict and canonical_bytes(row) != line:
+                    raise LedgerError(f"LEDGER_INVALID_AT_{offset}")
+            except (ValueError, RecursionError):
                 raise LedgerError(f"LEDGER_INVALID_AT_{offset}") from None
             if not isinstance(row, dict):
                 raise LedgerError(f"LEDGER_INVALID_AT_{offset}")
@@ -191,18 +193,22 @@ class HashChainLedger:
             offset = nl + 1
         return rows, offset, None
 
-    def rows(self) -> List[Dict[str, Any]]:
-        """Read and verify every committed row (read-only; a torn tail is ignored)."""
-        if not self.path.exists():
+    def rows(self, *, strict: bool = False) -> List[Dict[str, Any]]:
+        """Read one snapshot. Strict readers refuse noncanonical bytes and torn tails."""
+        try:
+            raw = self.path.read_bytes()
+        except FileNotFoundError:
             return []
-        rows, _, _ = self._scan(self.path.read_bytes())
+        rows, _, tail = self._scan(raw, strict=strict)
+        if strict and tail is not None:
+            raise LedgerError("LEDGER_TORN_TAIL")
         return rows
 
-    def verify(self) -> Dict[str, Any]:
+    def verify(self, *, strict: bool = False) -> Dict[str, Any]:
         try:
             if not self.path.exists():
                 return {"ok": True, "rows": 0, "error": None, "torn_tail": False}
-            rows, _, tail = self._scan(self.path.read_bytes())
+            rows, _, tail = self._scan(self.path.read_bytes(), strict=strict)
         except LedgerError as exc:
             return {"ok": False, "rows": 0, "error": exc.code, "torn_tail": False}
         return {"ok": tail is None, "rows": len(rows), "error": None if tail is None else "LEDGER_TORN_TAIL",

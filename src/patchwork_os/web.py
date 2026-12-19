@@ -1,14 +1,64 @@
 # SPDX-License-Identifier: Apache-2.0
 """Loopback-only cockpit, with origin and per-workspace token checks."""
+import io
 import json
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from pathlib import Path
+from threading import TIMEOUT_MAX
 from urllib.parse import urlsplit
+from .config_loader import ConfigRefusal
+from .domain_cmd_store import load_config
 from .runtime_backend import LocalRuntimeBackend, RUNTIMES
 
 
-def serve(root, port=8765):
+def post_drain_limits(config):
+    """Validate the shared byte and wall-clock budgets before starting a listener."""
+    if not isinstance(config, dict):
+        raise ConfigRefusal("POST_DRAIN_INVALID")
+    size, seconds = config.get("max_bytes"), config.get("timeout_seconds")
+    if (type(size) is not int or size <= 0 or type(seconds) not in (int, float)
+            or not 0 < seconds <= TIMEOUT_MAX):
+        raise ConfigRefusal("POST_DRAIN_INVALID")
+    return size, seconds
+
+
+def drain_rejected_post(handler, limits):
+    """Discard unread request data before close, bounded even for a stalled sender."""
+    handler.close_connection = True
+    remaining, seconds = limits
+    lengths = handler.headers.get_all("Content-Length", [])
+    if len(lengths) == 1 and lengths[0].isascii() and lengths[0].isdigit():
+        try:
+            remaining = min(remaining, int(lengths[0]))
+        except ValueError:
+            pass  # An overlong decimal length still gets only the configured cap.
+    deadline = time.monotonic() + seconds
+    sock = handler.connection
+    original_timeout = sock.gettimeout()
+    try:
+        while remaining:
+            budget = deadline - time.monotonic()
+            if budget <= 0:
+                break
+            sock.settimeout(budget)
+            chunk = handler.rfile.read1(min(remaining, io.DEFAULT_BUFFER_SIZE))
+            if not chunk:
+                break
+            remaining -= len(chunk)
+    except OSError:
+        pass  # A peer close or read timeout must not replace the original refusal.
+    finally:
+        sock.settimeout(original_timeout)
+
+
+def serve(root, port=8765, *, config_json=None, input_json=None, set_pairs=None):
+    cfg = load_config(config_json, input_json, set_pairs)
+    drain_limits = post_drain_limits(cfg.get("post_drain"))
+    max_body = cfg.get("max_body_bytes")
+    if type(max_body) is not int or max_body <= 0:
+        raise ConfigRefusal("MAX_BODY_INVALID")
     backend = LocalRuntimeBackend(Path(root))
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -38,11 +88,17 @@ def serve(root, port=8765):
                 self.send_json(result)
             except (OSError, ValueError, KeyError) as exc: self.send_json({'error':str(exc)},400)
         def do_POST(self):
-            if not self.authorized(): self.send_error(403); return
+            if not self.authorized():
+                drain_rejected_post(self, drain_limits)
+                self.send_error(403)
+                return
+            unread = True
             try:
                 length = int(self.headers.get('Content-Length','0'))
-                if length < 1 or length > 1048576: raise ValueError('INVALID_BODY_SIZE')
-                body = json.loads(self.rfile.read(length))
+                if length < 1 or length > max_body: raise ValueError('INVALID_BODY_SIZE')
+                raw = self.rfile.read(length)
+                unread = False
+                body = json.loads(raw)
                 if not isinstance(body,dict): raise ValueError('JSON_OBJECT_REQUIRED')
                 if self.path == '/api/attach-external':
                     if body: raise ValueError('INVALID_FIELDS')
@@ -59,7 +115,10 @@ def serve(root, port=8765):
                     result = backend.close(body['run_id'])
                 else: self.send_error(404); return
                 self.send_json(result)
-            except (OSError, ValueError, KeyError, TypeError) as exc: self.send_json({'error':str(exc)},400)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                if unread:
+                    drain_rejected_post(self, drain_limits)
+                self.send_json({'error':str(exc)},400)
     with ThreadingHTTPServer(('127.0.0.1',port),Handler) as server:
         print(f'http://127.0.0.1:{server.server_port}',flush=True)
         server.serve_forever()

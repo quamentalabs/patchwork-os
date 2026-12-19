@@ -22,7 +22,7 @@ def _layout(root: Path, **overrides) -> dict:
 
 def _tree(root: Path) -> None:
     for rel in ("skills/a/SKILL.md", "docs/architecture/x.md", "knowledge/k.md", "templates/t.md",
-                "docs/terminal-messaging.md"):
+                "docs/terminal-messaging.md", "config/domain_cmd.example.json"):
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f"{rel}\n", encoding="utf-8")
@@ -74,11 +74,11 @@ def test_required_empty_root_optional_missing_and_sync_roundtrip(tmp_path: Path)
     (tmp_path / "knowledge" / "k.md").unlink()
     hollow = rm.mirror_plan(_layout(tmp_path))
     assert {"code": "MIRROR_SOURCE_EMPTY", "path": "knowledge"} in hollow["findings"]
-    optional = _layout(tmp_path, required=["skills", "docs/architecture", "templates", "docs/terminal-messaging.md"],
+    optional = _layout(tmp_path, required=["skills", "docs", "templates", "config/domain_cmd.example.json"],
                        optional=["knowledge"])
     plan = rm.mirror_plan(optional)
     assert not [f for f in plan["findings"] if f["code"] in rm.SCOPE_CODES]
-    assert {f["code"] for f in plan["findings"]} == {"MIRROR_MISSING"} and plan["mirrored_files"] == 4
+    assert {f["code"] for f in plan["findings"]} == {"MIRROR_MISSING"} and plan["mirrored_files"] == 5
     synced = rm.mirror_sync(optional, execute=True)
     assert synced["after"]["in_sync"] is True
     (tmp_path / "src/patchwork_os/resources/templates/orphan.md").write_text("x\n", encoding="utf-8")

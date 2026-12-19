@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 from . import ambition
+from .config_loader import add_three_layer_cli_arguments
 from .runtime_backend import LocalRuntimeBackend, RuntimeErrorDetail, RUNTIMES, initialize_workspace
 
 # Skeleton subsystems own their argument parsers (config-json < input-json < --set);
@@ -31,6 +32,27 @@ def _delegate(argv):
     return module.main(argv[1:])
 
 
+def _wait_decision(args):
+    from .domain_cmd_store import DomainStoreError, load_config, wait_for_new_decision
+
+    keys = ('after_seq', 'kind', 'timeout', 'poll_seconds', 'once')
+    flags = {key: getattr(args, key) for key in keys if getattr(args, key) is not None}
+    pairs = ['wait_decision=' + json.dumps(flags)] if flags else []
+    if args.store_root is not None:
+        pairs.append('defaults.store_dir=' + json.dumps(args.store_root))
+    cfg = load_config(args.config_json, args.input_json, [*pairs, *args.manual_set])
+    settings = cfg.get('wait_decision')
+    if not isinstance(settings, dict) or set(settings) != set(keys):
+        raise DomainStoreError('DECISION_WAIT_INVALID')
+    defaults = cfg.get('defaults')
+    directory = defaults.get('store_dir') if isinstance(defaults, dict) else None
+    if not isinstance(directory, str) or not directory.strip():
+        raise DomainStoreError('STORE_ROOT_INVALID')
+    result = wait_for_new_decision(args.root / directory, **settings)
+    print(json.dumps(result, ensure_ascii=False))
+    return 0 if result['decision'] is not None else 3
+
+
 def main(argv=None):
     raw = list(sys.argv[1:] if argv is None else argv)
     if raw and raw[0] in DELEGATED_COMMANDS:
@@ -45,7 +67,16 @@ def main(argv=None):
     commands.add_parser('doctor')
     commands.add_parser('attach-external')
     server = commands.add_parser('serve')
+    add_three_layer_cli_arguments(server)
     server.add_argument('--port', type=int, default=8765)
+    wait = commands.add_parser('wait-decision', help='Wait for the next verified decision ledger entry')
+    add_three_layer_cli_arguments(wait)
+    wait.add_argument('--store-root', help='Decision ledger directory, relative to --root or absolute')
+    wait.add_argument('--after-seq', help='Exclusive sequence cursor, or auto to start at the current tail')
+    wait.add_argument('--kind', help='choice, resolved or any')
+    wait.add_argument('--timeout', type=float, help='Seconds to wait, zero waits indefinitely')
+    wait.add_argument('--poll-seconds', type=float)
+    wait.add_argument('--once', action='store_true', default=None, help='Check a single verified snapshot')
     run = commands.add_parser('run')
     run.add_argument('runtime', choices=RUNTIMES)
     run.add_argument('--task-file', type=Path)
@@ -72,9 +103,12 @@ def main(argv=None):
     try:
         if args.command == 'init':
             result = initialize_workspace(args.root)
+        elif args.command == 'wait-decision':
+            return _wait_decision(args)
         elif args.command == 'serve':
             from .web import serve
-            serve(args.root, args.port)
+            serve(args.root, args.port, config_json=args.config_json, input_json=args.input_json,
+                  set_pairs=args.manual_set)
             return 0
         else:
             backend = LocalRuntimeBackend(args.root)

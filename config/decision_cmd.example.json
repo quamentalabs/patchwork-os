@@ -15,7 +15,9 @@
     "strategy_catalog",
     "paired_tranche_action",
     "paired_execution_order",
-    "paired_required_option_ids"
+    "paired_required_option_ids",
+    "decision_bounds",
+    "risk_expansion_guard.bounds"
   ],
   "hold_option_ids": [
     "S1_HOLD"
@@ -114,7 +116,9 @@
       "factor": 0.5
     },
     "max_group_share_pct": 50,
-    "protect_score_above": 15
+    "protect_score_above": 15,
+    "allocation_mode": "equal_weight",
+    "per_slot_floor": 1.0
   },
   "tranches": {
     "count": 10,
@@ -238,63 +242,6 @@
       "counterpart_limit_coverage": "Hold keeps risk but no adaptation; rotation adapts but spends the reserve. The gate keeps the reserve."
     }
   ],
-  "strategy_default_facets": {
-    "S1_HOLD": {
-      "values": [
-        55,
-        60,
-        85,
-        60,
-        100
-      ],
-      "basis": "estimate",
-      "reason": "bootstrapped estimate; replace with measured evidence"
-    },
-    "S2_INDEPENDENT_REDUCE": {
-      "values": [
-        62,
-        66,
-        78,
-        58,
-        100
-      ],
-      "basis": "estimate",
-      "reason": "bootstrapped estimate; replace with measured evidence"
-    },
-    "S3_INDEPENDENT_ALLOCATE": {
-      "values": [
-        70,
-        72,
-        60,
-        62,
-        80
-      ],
-      "basis": "estimate",
-      "reason": "bootstrapped estimate; replace with measured evidence"
-    },
-    "S4_SYN_SELF_FUNDED_ROTATION": {
-      "values": [
-        80,
-        72,
-        92,
-        74,
-        86
-      ],
-      "basis": "estimate",
-      "reason": "bootstrapped estimate; replace with measured evidence"
-    },
-    "S5_SYN_GATED_BARBELL": {
-      "values": [
-        76,
-        78,
-        88,
-        80,
-        84
-      ],
-      "basis": "estimate",
-      "reason": "bootstrapped estimate; replace with measured evidence"
-    }
-  },
   "gating": {
     "hold_first_floor": {
       "short_roi": 98,
@@ -329,15 +276,27 @@
   "risk_expansion_guard": {
     "applies_to": [
       "S3_INDEPENDENT_ALLOCATE",
-      "S4_SYN_SELF_FUNDED_ROTATION"
+      "S4_SYN_SELF_FUNDED_ROTATION",
+      "S5_SYN_GATED_BARBELL"
     ],
-    "max_mean_sensitivity_gap": 0.35,
     "low_sensitivity_below": 0.8,
     "high_sensitivity_above": 1.5,
     "active_regimes": [
       "STRESS"
     ],
-    "active_reserve_pct_at_least": 50
+    "active_reserve_pct_at_least": 50,
+    "max_stress_exposure_delta": 0.35,
+    "max_normal_exposure_delta": 1.0,
+    "bounds": {
+      "max_normal_exposure_delta": [
+        0,
+        1.0
+      ],
+      "max_stress_exposure_delta": [
+        0,
+        0.35
+      ]
+    }
   },
   "pulse": {
     "ratchet_levels_pct": [
@@ -358,7 +317,8 @@
       "stress_benchmark_change_at_most": -5,
       "stress_floor_pct": 50,
       "unknown_floor_pct": 100
-    }
+    },
+    "pre_window_alert_mode": "superseded_by_close"
   },
   "receipt_gate": {
     "required": false,
@@ -741,6 +701,76 @@
       "gate_pass": true,
       "overall_verdict": "PROCEED",
       "generated_at": "2026-01-15T13:55:00Z"
+    },
+    "strategy_telemetry": {
+      "S1_HOLD": {
+        "short_gain": 11,
+        "long_gain": 12,
+        "cost": 20,
+        "risk_used": 3,
+        "risk_budget": 20,
+        "limits_covered": 6,
+        "limits_total": 10,
+        "rollback_duration": 0,
+        "rollback_window": 60
+      },
+      "S2_INDEPENDENT_REDUCE": {
+        "short_gain": 31,
+        "long_gain": 33,
+        "cost": 50,
+        "risk_used": 4,
+        "risk_budget": 20,
+        "limits_covered": 6,
+        "limits_total": 10,
+        "rollback_duration": 0,
+        "rollback_window": 60
+      },
+      "S3_INDEPENDENT_ALLOCATE": {
+        "short_gain": 35,
+        "long_gain": 36,
+        "cost": 50,
+        "risk_used": 8,
+        "risk_budget": 20,
+        "limits_covered": 6,
+        "limits_total": 10,
+        "rollback_duration": 12,
+        "rollback_window": 60
+      },
+      "S4_SYN_SELF_FUNDED_ROTATION": {
+        "short_gain": 40,
+        "long_gain": 36,
+        "cost": 50,
+        "risk_used": 2,
+        "risk_budget": 20,
+        "limits_covered": 7,
+        "limits_total": 10,
+        "rollback_duration": 9,
+        "rollback_window": 60
+      },
+      "S5_SYN_GATED_BARBELL": {
+        "short_gain": 38,
+        "long_gain": 39,
+        "cost": 50,
+        "risk_used": 2,
+        "risk_budget": 20,
+        "limits_covered": 8,
+        "limits_total": 10,
+        "rollback_duration": 10,
+        "rollback_window": 60
+      }
     }
-  }
+  },
+  "decision_bounds": {
+    "incremental_auto_apply_delta_pct": [
+      5.0,
+      30.0
+    ],
+    "operator_choice_timeout_minutes": [
+      1,
+      10
+    ]
+  },
+  "incremental_auto_apply_delta_pct": 15.0,
+  "operator_choice_timeout_minutes": 3,
+  "require_pre_step_delta": false
 }

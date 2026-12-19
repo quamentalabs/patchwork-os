@@ -44,6 +44,8 @@ Load the SSoT config JSON, optional input JSON and explicit `--set` overrides. R
 
 Probe `/api/health` on the configured loopback port and compare listener PIDs and command lines against the state directory lock record. Refuse with `PORT_HELD_BY_FOREIGN_SERVICE` or `DUPLICATE_PORT_LISTENERS` instead of terminating unowned listeners. The runtime refuses to start on a corrupt ledger (`LEDGER_CORRUPT`); a torn tail is quarantined and replaced by a chained repair row.
 
+After deployment, call `stamp_deploy_version(state_dir)` to atomically write `.deploy-version.json`. The default revision fingerprints the installed package modules and cockpit page. For an explicit release identifier, supply the same hexadecimal revision to the writer and to `running_revision` at startup. Check `verify_deploy_stamp` against the running revision. A valid mismatch sets `restart_required`. Missing or invalid stamps leave `deploy_stamp_ok` false and require inspection.
+
 ### Stage 3: Start Server and Bootstrap the Operator Session
 
 Start the runtime with `serve --print-bootstrap`. The bearer token lives only in a mode 0600 file in the state directory; the single-use bootstrap URL (`/auth?code=...`) sets an HttpOnly SameSite=Strict session cookie, and the page receives its CSRF value through a meta tag. Agent sessions receive per-session bus tokens and may only use mailbox routes.
@@ -51,6 +53,8 @@ Start the runtime with `serve --print-bootstrap`. The bearer token lives only in
 ### Stage 4: Operate Surfaces, Mailbox and Quarry
 
 Drive the single visible surface through the reducer actions `open-live`, `mark-ended`, `open-replay`, `set-width` and `close`. Exchange mailbox messages with idempotent keys; expect `LOOP_DEPTH`, `THREAD_FROZEN`, `RATE_LIMITED` and `INBOX_FULL` as protective refusals rather than errors to retry. Propose Quarry option sets whose `computed.score` equals the weighted facet sum, consume the radar from `/api/stream/events`, and record a choice with `question_id`, `option_id` and `feed_sha256`.
+
+Read `stamp_status` and `launch_capacity` from `/api/state` or the event stream. Capacity compares live unexpired sessions excluding the operator with `launch_capacity.max_sessions`. The count grants no launch authority. Early POST refusals drain unread bytes within `server.post_drain` byte and time limits before closing.
 
 ### Stage 5: Verify and Shut Down Scoped
 

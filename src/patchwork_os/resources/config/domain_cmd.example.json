@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-domain-cmd-config",
+  "_doc": "Clean-room SSoT configuration for content-addressed immutable snapshot history and loopback-only domain viewer.",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "security_locked_keys",
+    "allowed_hosts",
+    "max_body_bytes",
+    "csp_header"
+  ],
+  "allowed_hosts": [
+    "localhost"
+  ],
+  "csp_header": "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+  "wait_decision": {
+    "after_seq": "auto",
+    "kind": "choice",
+    "timeout": 0.0,
+    "poll_seconds": 0.25,
+    "once": false
+  },
+  "max_body_bytes": 1048576,
+  "post_drain": {"max_bytes": 4194304, "timeout_seconds": 0.25},
+  "defaults": {
+    "host": "localhost",
+    "port": 54328,
+    "store_dir": ".pwos-domain-store",
+    "views": [
+      "example-api-map.json",
+      "example-domain-map.json"
+    ]
+  }
+}

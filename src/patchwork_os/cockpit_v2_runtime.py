@@ -64,12 +64,16 @@ from pathlib import Path
 from typing import Any, Callable, Deque, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 from urllib.parse import parse_qs, urlsplit
 
+from .cockpit_contracts import HEX_REV_RE, ContractRefusal, launch_capacity
 from .config_loader import ConfigRefusal, add_three_layer_cli_arguments, resolve_locked_config
+from .fs_safety import SafetyError, assert_path_confined_no_symlink, atomic_write_bytes
 from .hash_chain_ledger import HashChainLedger, LedgerError, canonical_bytes
+from .web import drain_rejected_post, post_drain_limits
 
 CONFIG_KIND = "pwos-cockpit-v2-config"
 AUTHORITY = "observe_and_steer_bounded"
 ASSET_NAME = "assets/cockpit_v2.html"
+DEPLOY_STAMP = Path(".deploy-version.json")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -105,9 +109,19 @@ def load_config(
     if cfg["auth"]["mode"] not in ("strict", "trusted_loopback"):
         raise CockpitRefusal("AUTH_MODE_INVALID", str(cfg["auth"]["mode"]))
     inbox_page_bounds(cfg["bus"])
+    if cfg.get("running_revision") is not None:
+        _check_revision(cfg["running_revision"])
+    capacity = cfg.get("launch_capacity")
+    if not isinstance(capacity, Mapping):
+        raise CockpitRefusal("LAUNCH_CAPACITY_INVALID")
+    try:
+        launch_capacity(max_sessions=capacity.get("max_sessions"), live_sessions=0)
+    except ContractRefusal as exc:
+        raise CockpitRefusal(exc.code) from exc
     port = cfg["server"].get("port")
     if isinstance(port, bool) or not isinstance(port, int) or not 0 <= port <= 65535:
         raise CockpitRefusal("PORT_INVALID", str(port))
+    post_drain_limits(cfg["server"].get("post_drain"))
     state_dir = cfg["server"].get("state_dir")
     if not isinstance(state_dir, str) or not state_dir.strip():
         raise CockpitRefusal("STATE_DIR_INVALID", str(state_dir))
@@ -175,9 +189,12 @@ def guard_host(headers: Any, port: int, allowed_hosts: Iterable[str]) -> None:
 
 def guard_size(headers: Any, max_body_bytes: int) -> int:
     raw = single_header(headers, "Content-Length")
-    if raw is None or not raw.isdigit():
+    if raw is None or not raw.isascii() or not raw.isdigit():
         raise CockpitRefusal("LENGTH_REQUIRED", status=411)
-    size = int(raw)
+    try:
+        size = int(raw)
+    except ValueError:
+        raise CockpitRefusal("BODY_TOO_LARGE", status=413) from None
     if size > max_body_bytes:
         raise CockpitRefusal("BODY_TOO_LARGE", f"{size}>{max_body_bytes}", 413)
     return size
@@ -411,12 +428,15 @@ class Mailbox:
         expires = self.clock() + float(ttl_seconds) if ttl_seconds else None
         with self._lock:
             self.sessions[session_id] = {"live": True, "token_sha256": _sha(token), "expires_at": expires}
+        self.on_event("session_registered", {"session_id": session_id})
         return token
 
     def end_session(self, session_id: str) -> None:
         with self._lock:
-            if session_id in self.sessions and session_id != self.operator:
-                self.sessions[session_id] = {**self.sessions[session_id], "live": False, "token_sha256": None}
+            if session_id == self.operator or not self.sessions.get(session_id, {}).get("live"):
+                return
+            self.sessions[session_id] = {**self.sessions[session_id], "live": False, "token_sha256": None}
+        self.on_event("session_ended", {"session_id": session_id})
 
     def session_for_token(self, token: str) -> Optional[str]:
         digest = _sha(token)
@@ -1242,11 +1262,59 @@ def classify_hybrid_verification(*, dom_pass: bool, png_bytes: Optional[bytes] =
 # Runtime + HTTP server
 # ---------------------------------------------------------------------------
 
+def _cockpit_revision() -> str:
+    """Fingerprint the installed cockpit code and asset without a repository or subprocess."""
+    package = package_files("patchwork_os")
+    parts = [entry.name for entry in package.iterdir() if entry.name.endswith(".py") and entry.is_file()]
+    parts.append(ASSET_NAME)
+    manifest = {name: hashlib.sha256(package.joinpath(name).read_bytes()).hexdigest() for name in parts}
+    return hashlib.sha256(canonical_bytes(manifest)).hexdigest()
+
+
+def _check_revision(value: Any) -> None:
+    if not isinstance(value, str) or not HEX_REV_RE.fullmatch(value):
+        raise CockpitRefusal("DEPLOY_REVISION_INVALID")
+
+
+def stamp_deploy_version(state_dir: Path, revision: Optional[str] = None) -> Dict[str, Any]:
+    """Explicit deployment step. Atomically publish the installed revision and check readback."""
+    revision = _cockpit_revision() if revision is None else revision
+    _check_revision(revision)
+    path = assert_path_confined_no_symlink(state_dir, DEPLOY_STAMP)
+    atomic_write_bytes(path, canonical_bytes({"schema_version": 1, "revision": revision}) + b"\n")
+    return verify_deploy_stamp(state_dir, revision)
+
+
+def verify_deploy_stamp(state_dir: Path, running_revision: str) -> Dict[str, Any]:
+    """Compare the deployment with an independent startup revision, without repairing state."""
+    _check_revision(running_revision)
+    deployed = None
+    try:
+        path = assert_path_confined_no_symlink(state_dir, DEPLOY_STAMP)
+        stamp = strict_json_object(path.read_bytes())
+        validate_body_schema(stamp, {"schema_version": (int, True), "revision": (str, True)})
+        if stamp["schema_version"] != 1:
+            raise CockpitRefusal("DEPLOY_SCHEMA_INVALID")
+        _check_revision(stamp["revision"])
+        deployed = stamp["revision"]
+        status = "ok" if deployed == running_revision else "mismatch"
+    except FileNotFoundError:
+        status = "missing"
+    except (CockpitRefusal, SafetyError, RecursionError):
+        status = "invalid"
+    except OSError:
+        status = "unreadable"
+    return {"deploy_stamp_ok": status == "ok", "stamp_status": status,
+            "restart_required": status == "mismatch", "running_revision": running_revision,
+            "deployed_revision": deployed}
+
+
 class CockpitRuntime:
     """Wires the subsystems to one state directory; the HTTP layer is a thin adapter."""
 
     def __init__(self, cfg: Mapping[str, Any], state_dir: Path, *, clock: Callable[[], float] = time.time) -> None:
         self.cfg = cfg
+        self.running_revision = cfg.get("running_revision") or _cockpit_revision()
         self.state_dir = Path(state_dir)
         self.state_dir.mkdir(parents=True, exist_ok=True)
         for name in ("bus.jsonl", "choices.jsonl", "decisions.jsonl"):
@@ -1272,10 +1340,15 @@ class CockpitRuntime:
         self.publish_state()
 
     def snapshot(self) -> Dict[str, Any]:
+        bus = self.bus.summary()
+        live = sum(info["live"] for sid, info in bus["by_session"].items() if sid != self.bus.operator)
         return {"authority": self.cfg["authority"], "surface": dict(self.surface.state),
+                **verify_deploy_stamp(self.state_dir, self.running_revision),
+                "launch_capacity": launch_capacity(max_sessions=self.cfg["launch_capacity"]["max_sessions"],
+                                                   live_sessions=live),
                 "quarry": {"axes": self.cfg["quarry"]["axes"], "radar": self.cfg["quarry"]["radar"],
                            "questions": self.quarry.public()},
-                "bus": self.bus.summary(), "keybindings": self.bindings, "ts": time.time()}
+                "bus": bus, "keybindings": self.bindings, "ts": time.time()}
 
     def publish_state(self) -> None:
         self.hub.publish_state(self.snapshot())
@@ -1290,6 +1363,7 @@ BUS_ROUTES = {"/api/bus/send", "/api/bus/ack", "/api/bus/inbox"}
 
 def make_handler(runtime: CockpitRuntime) -> type:
     cfg = runtime.cfg
+    drain_limits = post_drain_limits(cfg["server"].get("post_drain"))
     allowed_hosts = cfg["allowed_hosts"]
     auth_cfg = cfg["auth"]
 
@@ -1425,6 +1499,7 @@ def make_handler(runtime: CockpitRuntime) -> type:
 
         def _events(self, query: Mapping[str, List[str]]) -> None:
             once = (query.get("once") or ["0"])[0] == "1"
+            runtime.publish_state()
             bands = runtime.hub.subscribe()
             heartbeat = float(cfg["server"]["heartbeat_seconds"])
             self.send_response(200)
@@ -1444,6 +1519,7 @@ def make_handler(runtime: CockpitRuntime) -> type:
                         return
                     idle = 0.0 if items else idle + 1.0
                     if idle >= heartbeat:
+                        runtime.publish_state()
                         self.wfile.write(SSE_HEARTBEAT)
                         self.wfile.flush()
                         idle = 0.0
@@ -1455,6 +1531,7 @@ def make_handler(runtime: CockpitRuntime) -> type:
         # -- POST --------------------------------------------------------
         def do_POST(self) -> None:  # noqa: N802 - stdlib signature
             path = urlsplit(self.path).path
+            unread = True
             try:
                 guard_host(self.headers, self.port, allowed_hosts)
                 if path not in ROUTES_POST:
@@ -1469,10 +1546,14 @@ def make_handler(runtime: CockpitRuntime) -> type:
                         raise CockpitRefusal("CSRF_REFUSED", status=403)
                 if kind == "bus" and path not in BUS_ROUTES:
                     raise CockpitRefusal("AUTH_REQUIRED", status=401)
-                body = strict_json_object(self.rfile.read(size))
+                raw = self.rfile.read(size)
+                unread = False
+                body = strict_json_object(raw)
                 validate_body_schema(body, BODY_SCHEMAS[path])
                 self._json(200, self._dispatch(path, body, who))
             except CockpitRefusal as exc:
+                if unread:
+                    drain_rejected_post(self, drain_limits)
                 self._refuse(exc)
             except LedgerError as exc:
                 self._refuse(CockpitRefusal("LEDGER_UNAVAILABLE", exc.code, 507))

@@ -12,13 +12,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
+import stat
+import time
 from datetime import datetime
 from pathlib import Path
+from threading import TIMEOUT_MAX
 from typing import Any, Mapping, Sequence
 
+from .config_loader import resolve_locked_config
 from .fs_safety import atomic_write_bytes
+from .hash_chain_ledger import HashChainLedger
 
+DEFAULT_CONFIG = Path(__file__).parent / "resources" / "config" / "domain_cmd.example.json"
 SHA64_RE = re.compile(r"^[0-9a-f]{64}$")
 DEFAULT_CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
 
@@ -28,6 +35,83 @@ class DomainStoreError(ValueError):
         super().__init__(f"{code}: {detail}" if detail else code)
         self.code = code
         self.detail = detail
+
+
+def load_config(config_json=None, input_json=None, set_pairs=None) -> dict[str, Any]:
+    return resolve_locked_config(DEFAULT_CONFIG if config_json is None else config_json, input_json, set_pairs,
+                                 expected_kind="pwos-domain-cmd-config")
+
+
+def _decision_file_version(path: Path) -> tuple[int, ...] | None:
+    """A change hint only. Every delivered event still requires a strict chain scan."""
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode):
+        raise DomainStoreError("DECISION_LEDGER_INVALID")
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def wait_for_new_decision(
+    store_root: Path | str, *, after_seq: str | int = "auto", kind: str = "choice",
+    timeout: float = 0.0, poll_seconds: float = 0.25, once: bool = False,
+) -> dict[str, Any]:
+    """Read the first matching decision strictly after a cursor, without writing.
+
+    Auto starts at the first verified snapshot's tail. Zero timeout waits indefinitely
+    unless once is set. Pass the returned seq to resume without skipping queued events.
+    """
+    kinds = {"choice": {"choice", "strategy_choice", "quarry_choice"},
+             "resolved": {"resolved", "strategy_resolved"}, "any": None}
+    if not isinstance(kind, str) or kind not in kinds:
+        raise DomainStoreError("DECISION_KIND_INVALID")
+    if isinstance(after_seq, str) and re.fullmatch(r"[0-9]+", after_seq):
+        try:
+            after_seq = int(after_seq)
+        except ValueError:
+            raise DomainStoreError("DECISION_CURSOR_INVALID") from None
+    if after_seq != "auto" and (type(after_seq) is not int or after_seq < 0):
+        raise DomainStoreError("DECISION_CURSOR_INVALID")
+    if (type(once) is not bool or type(timeout) not in (int, float) or type(poll_seconds) not in (int, float)
+            or not 0 <= timeout <= TIMEOUT_MAX or not 0 < poll_seconds <= TIMEOUT_MAX):
+        raise DomainStoreError("DECISION_WAIT_INVALID")
+    if not isinstance(store_root, (str, Path)) or not str(store_root).strip():
+        raise DomainStoreError("STORE_ROOT_INVALID")
+    root = Path(store_root)
+    if root.exists() and not root.is_dir():
+        raise DomainStoreError("STORE_ROOT_INVALID")
+    ledger = HashChainLedger(root / "decisions.jsonl")
+    deadline = time.monotonic() + timeout if timeout else math.inf
+    previous_size, previous_digest = 0, None
+    while True:
+        version = _decision_file_version(ledger.path)
+        rows = ledger.rows(strict=True)
+        if previous_size and (len(rows) < previous_size or rows[previous_size - 1]["sha256"] != previous_digest):
+            raise DomainStoreError("DECISION_HISTORY_CHANGED")
+        if after_seq == "auto":
+            after_seq = len(rows)
+        decision = None
+        for seq, row in enumerate(rows, 1):
+            if row.get("kind") == "ledger_repair":
+                continue
+            if (type(row.get("seq")) is not int or row["seq"] != seq
+                    or not isinstance(row.get("kind"), str) or not row["kind"]):
+                raise DomainStoreError("DECISION_SEQUENCE_INVALID", str(seq))
+            if decision is None and seq > after_seq and (kind == "any" or row["kind"] in kinds[kind]):
+                decision = row
+        if decision is not None:
+            return {"status": "new_decision", "seq": decision["seq"], "decision": decision}
+        remaining = deadline - time.monotonic()
+        if once or remaining <= 0:
+            return {"status": "timeout", "seq": max(after_seq, len(rows)), "decision": None}
+        previous_size, previous_digest = len(rows), rows[-1]["sha256"] if rows else None
+        # Poll metadata while idle. Scan again after a change and at the deadline.
+        while remaining > 0:
+            time.sleep(min(remaining, poll_seconds))
+            if _decision_file_version(ledger.path) != version:
+                break
+            remaining = deadline - time.monotonic()
 
 
 def canonical_encode(obj: Any) -> bytes:

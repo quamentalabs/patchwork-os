@@ -47,6 +47,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .config_loader import ConfigRefusal, add_three_layer_cli_arguments, resolve_locked_config
+from .runtime_hook_adapter import normalize_posix_target_root, posix_interpreter, project_posix_hook_command
 
 CONFIG_KIND = "pwos-machine-sync-config"
 SURFACES = ("host_rules", "statusline", "hooks", "skills", "mcp")
@@ -230,16 +231,29 @@ def canonical_hook_entry(entry: Mapping[str, Any]) -> Dict[str, Any]:
     return ordered
 
 
-def render_hook_projection(registry: Mapping[str, Any], runtime: str) -> str:
+def render_hook_projection(registry: Mapping[str, Any], runtime: str, *, target_root: Optional[str] = None,
+                           interpreter_override: Optional[str] = None) -> str:
     """Render the runtime's hook file text from the neutral registry (stable bytes)."""
     events: Dict[str, List[Dict[str, Any]]] = {}
     for hook in registry.get("hooks", []):
         if runtime not in hook.get("runtimes", []):
             continue
         entry = {k: v for k, v in hook.items() if k not in {"runtimes", "event"}}
+        if isinstance(entry.get("command"), str):
+            try:
+                entry["command"] = project_posix_hook_command(
+                    entry["command"], target_root=target_root, interpreter_override=interpreter_override,
+                )
+            except ValueError as exc:
+                raise SyncRefusal("HOOK_PROJECTION_INVALID", str(exc)) from exc
         events.setdefault(str(hook["event"]), []).append(canonical_hook_entry(entry))
     doc = {"hooks": {event: events[event] for event in sorted(events)}}
     return json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
+
+
+def _configured_hooks(registry: Mapping[str, Any], runtime: str, cfg: Mapping[str, Any]) -> str:
+    return render_hook_projection(registry, runtime, target_root=cfg.get("target_root"),
+                                  interpreter_override=cfg.get("interpreter_override"))
 
 
 def required_policy_gaps(registry: Mapping[str, Any], runtimes: Sequence[str]) -> List[str]:
@@ -329,6 +343,18 @@ def _runtime_paths(cfg: Mapping[str, Any], home: Optional[Path]) -> Dict[str, Di
     return out
 
 
+def _skill_roots(cfg: Mapping[str, Any], rt: str, home: Optional[Path]) -> List[Path]:
+    raw = cfg["runtime_targets"][rt].get("skills")
+    if raw is None:
+        return []
+    locations = [raw] if isinstance(raw, str) else raw
+    if not isinstance(locations, list) or not locations or not all(
+            isinstance(item, str) and item.strip() for item in locations):
+        raise SyncRefusal("SKILL_TARGET_INVALID", rt)
+    root = Path(cfg.get("repo_root", ".")).resolve()
+    return [root / resolve_target(location, home=home, roots={"repo_root": str(root)}) for location in locations]
+
+
 def probe(cfg: Mapping[str, Any], *, home: Optional[Path] = None) -> Dict[str, Any]:
     """Read-only measurement of every active surface for every runtime.
 
@@ -407,7 +433,7 @@ def probe(cfg: Mapping[str, Any], *, home: Optional[Path] = None) -> Dict[str, A
             per = {}
             for rt in runtimes:
                 target = paths[rt].get("hooks")
-                expected = render_hook_projection(registry, rt)
+                expected = _configured_hooks(registry, rt, cfg)
                 if target is None:
                     per[rt] = skip("hooks", "runtime_has_no_hooks_target", rt)
                     continue
@@ -430,20 +456,24 @@ def probe(cfg: Mapping[str, Any], *, home: Optional[Path] = None) -> Dict[str, A
                          for p in sorted(canonical_root.iterdir()) if p.is_dir() and not p.is_symlink()}
             per = {}
             for rt in runtimes:
-                root = paths[rt].get("skills")
-                if root is None:
+                skill_roots = _skill_roots(cfg, rt, home)
+                if not skill_roots:
                     per[rt] = skip("skills", "runtime_has_no_skill_root", rt)
                     continue
-                missing, drifted, orphaned = [], [], []
-                for name, digest in canonical.items():
-                    pkg = root / name
-                    if not pkg.is_dir():
-                        missing.append(name)
-                    elif skill_package_digest(pkg, **cfg.get("skill_limits", {}))["digest"] != digest:
-                        drifted.append(name)
-                if root.is_dir():
-                    orphaned = sorted(p.name for p in root.iterdir() if p.is_dir() and p.name not in canonical)
-                per[rt] = {"ok": not (missing or drifted), "missing": missing, "drifted": drifted, "orphaned": orphaned}
+                missing, drifted, orphaned = set(), set(), set()
+                for root in skill_roots:
+                    for name, digest in canonical.items():
+                        pkg = root / name
+                        if not pkg.is_dir():
+                            missing.add(name)
+                        elif not pkg.samefile(canonical_root / name) and (
+                            skill_package_digest(pkg, **cfg.get("skill_limits", {}))["digest"] != digest
+                        ):
+                            drifted.add(name)
+                    if root.is_dir():
+                        orphaned.update(p.name for p in root.iterdir() if p.is_dir() and p.name not in canonical)
+                per[rt] = {"ok": not (missing or drifted), "missing": sorted(missing),
+                           "drifted": sorted(drifted), "orphaned": sorted(orphaned), "roots": len(skill_roots)}
                 if missing or drifted:
                     drift.append(f"skills:{rt}:missing={len(missing)}:drifted={len(drifted)}")
             surfaces["skills"] = {"status": "measured", "canonical_count": len(canonical), "runtimes": per}
@@ -527,7 +557,7 @@ def plan_sync(cfg: Mapping[str, Any], *, home: Optional[Path] = None) -> List[Di
             actions.append({"surface": "host_rules", "runtime": rt, "target": target, "action": action, "text": text})
         if registry is not None and paths[rt].get("hooks") is not None:
             target = paths[rt]["hooks"]
-            text = render_hook_projection(registry, rt)
+            text = _configured_hooks(registry, rt, cfg)
             current = normalize_newlines(read_raw_text(target)) if target.is_file() else None
             action = "create" if current is None else ("unchanged" if current == text else "replace")
             actions.append({"surface": "hooks", "runtime": rt, "target": target, "action": action, "text": text})
@@ -606,6 +636,13 @@ def load_config(config_json: Any, input_json: Any = None, set_pairs: Optional[Se
         raise SyncRefusal("MAX_OVERRIDES_EXCEEDED", str(max_set))
     if cfg.get("forbid_external_push") is not True:
         raise SyncRefusal("CONFIG_INVALID", "forbid_external_push must be true")
+    try:
+        if cfg.get("target_root") is not None:
+            normalize_posix_target_root(cfg["target_root"])
+        if cfg.get("interpreter_override") is not None:
+            posix_interpreter(cfg["interpreter_override"])
+    except ValueError as exc:
+        raise SyncRefusal("CONFIG_INVALID", str(exc)) from exc
     return cfg
 
 

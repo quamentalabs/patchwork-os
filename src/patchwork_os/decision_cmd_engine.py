@@ -5,7 +5,7 @@ Pipeline (``plan`` subcommand; every artifact carries ``authority: "plan_only"``
 receipt always states ``orders_submitted: false`` - this module never executes anything)::
 
     N-source consensus  ->  dual-engine allocate basket  ->  pulse regime ratchet
-        ->  minimum-retain capacity pool  ->  equal-weight reduce basket
+        ->  minimum-retain capacity pool  ->  equal or capacity-weighted basket
         ->  N-tranche PAIRED_REDUCE_THEN_ALLOCATE plans  ->  5-strategy radar bundle
         ->  validator recompute  ->  receipt (+ optional hash-chained proposal row)
 
@@ -43,6 +43,7 @@ CLI (``config-json < input-json < --set``)::
 
     python -m patchwork_os.decision_cmd_engine --config-json config/decision_cmd.example.json plan
     ... score | plan [--out-dir DIR] | select | resolve | verify-ledger | pulse | render-html --out FILE
+    ... record-delta | resolve-deadline
 """
 from __future__ import annotations
 
@@ -54,7 +55,7 @@ import os
 import re
 import sys
 import tempfile
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
@@ -201,6 +202,162 @@ def _ts(text: Any, field: str) -> datetime:
     return moment
 
 
+def _bounded(bounds: Mapping[str, Any], key: str, value: Any) -> Decimal:
+    lo, hi = (_d(v, key) for v in bounds[key])
+    number = _d(value, key)
+    if not lo <= number <= hi:
+        raise DecisionError("POLICY_OUT_OF_BOUNDS", key)
+    return number
+
+
+def _delta_policy(cfg: Mapping[str, Any]) -> tuple[Decimal, int]:
+    band = _bounded(cfg["decision_bounds"], "incremental_auto_apply_delta_pct", cfg["incremental_auto_apply_delta_pct"])
+    timeout = cfg["operator_choice_timeout_minutes"]
+    _bounded(cfg["decision_bounds"], "operator_choice_timeout_minutes", timeout)
+    if type(timeout) is not int or type(cfg["require_pre_step_delta"]) is not bool:
+        raise DecisionError("DELTA_POLICY_INVALID")
+    return band, timeout
+
+
+def _utc(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def evaluate_pre_step_delta(cfg: Mapping[str, Any], prior_plan: Mapping[str, Any],
+                            proposed_deltas: Any, hard_stop_reasons: Sequence[str], *,
+                            observed_utc: Any, window_utc: Any) -> Dict[str, Any]:
+    """Evaluate signed percentage changes against the previous plan. No action is submitted."""
+    require_plan_only(cfg, "config")
+    band, timeout = _delta_policy(cfg)
+    observed = _ts(observed_utc, "observed_utc")
+    window = _ts(window_utc, "window_utc")
+    if observed > window:
+        raise DecisionError("DELTA_FUTURE")
+    if not isinstance(hard_stop_reasons, (list, tuple)) or not all(
+            isinstance(r, str) and r.strip() for r in hard_stop_reasons):
+        raise DecisionError("HARD_STOP_REASONS_INVALID")
+    bundle = prior_plan.get("bundle", prior_plan)
+    if "authority" in bundle:
+        require_plan_only(bundle, "prior_plan")
+    # Accept an aggregate, an item-to-change mapping, or a sequence of signed changes.
+    if isinstance(proposed_deltas, Mapping):
+        proposed_deltas = list(proposed_deltas.values())
+    elif not isinstance(proposed_deltas, (list, tuple)):
+        proposed_deltas = [proposed_deltas]
+    changes = [_d(v.get("delta_pct") if isinstance(v, Mapping) else v, "delta_pct") for v in proposed_deltas]
+    aggregate = sum(changes, Decimal(0))
+    if hard_stop_reasons:
+        verdict = "HOLD_OR_REVISE"
+    elif abs(aggregate) <= band:
+        verdict = "AUTO_APPLY_WITHIN_BAND"
+    else:
+        verdict = "OPERATOR_CHOICE_REQUIRED"
+    choice = verdict == "OPERATOR_CHOICE_REQUIRED"
+    return jsonable({
+        "kind": "pre_step_delta", "authority": PLAN_ONLY,
+        "bundle_id": bundle.get("bundle_id"), "proposal_sha256": bundle.get("proposal_sha256"),
+        "revision": bundle.get("revision"), "observed_utc": _utc(observed), "window_utc": _utc(window),
+        "deltas_pct": changes, "aggregate_delta_pct": aggregate, "hard_stop_reasons": list(hard_stop_reasons),
+        "incremental_auto_apply_delta_pct": band.normalize(), "operator_choice_timeout_minutes": timeout,
+        "verdict": verdict, "auto_apply_authorized": verdict == "AUTO_APPLY_WITHIN_BAND",
+        "requires_operator_choice": choice,
+        "choice_deadline_utc": _utc(window - timedelta(minutes=timeout)) if choice else None,
+    })
+
+
+def highest_roi_option(options: Sequence[Mapping[str, Any]], baseline: str) -> str:
+    """Rank only the selectable leaders, using the baseline solely to break a three-way tie."""
+    eligible = [o for o in options if o.get("selectable") is True]
+    if not eligible:
+        raise DecisionError("NO_SELECTABLE_OPTION")
+
+    def rank(option: Mapping[str, Any]) -> tuple:
+        values = tuple(_d(option.get(k), k) for k in ("score", "risk_containment", "long_roi"))
+        if not all(0 <= x <= 100 for x in values):
+            raise DecisionError("FACET_VALUE_INVALID")
+        oid = option["option_id"]
+        return (*(-x for x in values), oid != baseline, oid)
+
+    return min(eligible, key=rank)["option_id"]
+
+
+def resolve_choice_at_deadline(store: Optional[DecisionLedger], bundle_id: str, window_utc: Any,
+                               delta_record: Optional[Mapping[str, Any]], cfg: Mapping[str, Any], *,
+                               now_utc: Any) -> Dict[str, Any]:
+    """Resolve a fresh observation against a persisted proposal without writing a choice."""
+    _delta_policy(cfg)
+    now, window = _ts(now_utc, "now_utc"), _ts(window_utc, "window_utc")
+    if now > window:
+        raise DecisionError("DEADLINE_WINDOW_EXPIRED")
+    if store is None:
+        raise DecisionError("DELTA_STORE_REQUIRED")
+    if not isinstance(delta_record, Mapping) or not delta_record.get("observed_utc"):
+        raise DecisionError("DELTA_OBSERVATION_REQUIRED")
+    observed = _ts(delta_record["observed_utc"], "observed_utc")
+    if observed > now:
+        raise DecisionError("DELTA_FUTURE")
+    max_age = _d(cfg["receipt_gate"]["max_age_minutes"], "max_age_minutes")
+    if _d((now - observed).total_seconds(), "age") > max_age * 60:
+        raise DecisionError("DELTA_STALE")
+    if cfg["require_pre_step_delta"]:
+        rows = store._rows(store.deltas)
+        latest = next((r for r in reversed(rows) if r.get("kind") == "pre_step_delta"
+                       and r.get("bundle_id") == bundle_id and r.get("window_utc") == _utc(window)), None)
+        if latest is None or canonical_bytes(latest) != canonical_bytes(jsonable(delta_record)):
+            raise DecisionError("DELTA_LEDGER_MISMATCH")
+    proposal = store._latest_proposal(bundle_id)
+    expected = evaluate_pre_step_delta(cfg, proposal, delta_record.get("deltas_pct"),
+                                       delta_record.get("hard_stop_reasons"), observed_utc=observed, window_utc=window)
+    if canonical_bytes(_strip_chain(delta_record)) != canonical_bytes(expected):
+        raise DecisionError("DELTA_LEDGER_MISMATCH")
+    result = {"authority": PLAN_ONLY, "bundle_id": bundle_id, "status": expected["verdict"],
+              "option_id": None, "auto_apply_authorized": expected["auto_apply_authorized"]}
+    history = [r for r in store._rows(store.decisions) if r.get("bundle_id") == bundle_id]
+    choice = next((r for r in history if r.get("kind") == "strategy_choice"), None)
+    for row in history:
+        if row.get("kind") == "strategy_resolved":
+            if choice is None or row.get("choice_sha256") != choice["sha256"]:
+                raise DecisionError("CHOICE_CHANGED")
+            raise DecisionError("ALREADY_RESOLVED")
+    if not expected["requires_operator_choice"]:
+        return result
+    deadline = _ts(expected["choice_deadline_utc"], "choice_deadline_utc")
+    if choice is not None:
+        chosen = _ts(choice["utc"], "choice.utc")
+        if chosen <= now and chosen < deadline:
+            if (choice.get("proposal_sha256") != proposal["proposal_sha256"]
+                    or choice.get("revision") != proposal["revision"]
+                    or not any(o["option_id"] == choice["option_id"] and o["selectable"] for o in proposal["options"])):
+                raise DecisionError("PROPOSAL_CHANGED")
+            return {**result, "status": "operator_selected", "option_id": choice["option_id"]}
+    if now < deadline:
+        return {**result, "choice_deadline_utc": expected["choice_deadline_utc"]}
+    candidates = []
+    for option in proposal["options"]:
+        if not option["selectable"]:
+            continue
+        facets = option.get("facets", [])
+        if [f["facet"] for f in facets] != [axis["id"] for axis in cfg["radar_axes"]]:
+            raise DecisionError("PROPOSAL_AXES_MISMATCH")
+        scores = {f["facet"]: _d(f["value"], f["facet"]) for f in facets}
+        weights = [_d(f["weight"], "weight") for f in facets]
+        computed = score_facets(list(scores.values()), weights, cfg)
+        if computed["score"] != _d(option["score"], "score"):
+            raise DecisionError("STRATEGY_COMPUTED_MISMATCH")
+        candidates.append({**option, "risk_containment": scores["risk_containment"], "long_roi": scores["long_roi"]})
+    winner = highest_roi_option(candidates, proposal["comparison_option_id"])
+    return {**result, "status": "TIMEOUT_FALLBACK_HIGHEST_ROI", "option_id": winner}
+
+
+def validate_execution_gate(cfg: Mapping[str, Any], bundle_id: str, *, store: Optional[DecisionLedger] = None,
+                            delta_record: Optional[Mapping[str, Any]], window_utc: Any, now_utc: Any) -> Dict[str, Any]:
+    """A required pre-step check must be resolved and bound to the current plan."""
+    result = resolve_choice_at_deadline(store, bundle_id, window_utc, delta_record, cfg, now_utc=now_utc)
+    if result["status"] in ("HOLD_OR_REVISE", "OPERATOR_CHOICE_REQUIRED"):
+        raise DecisionError(result["status"])
+    return result
+
+
 def validate_ratchet_levels(levels: Sequence[Any]) -> List[Decimal]:
     out = [_d(x, "ratchet_level") for x in levels]
     if not out or any(not (Decimal(0) <= x <= Decimal(100)) for x in out) or any(b < a for a, b in zip(out, out[1:])):
@@ -262,6 +419,20 @@ def monotone_reserve(floor_pct: Decimal, ledger: Mapping[str, Any]) -> Dict[str,
     return {"reserved": reserved, "available": max(Decimal(0), raw), "breach": raw < 0}
 
 
+def resolve_stale_pre_window_alert(close_alerts: Any, close_confirmed: bool, close_positive: bool,
+                                   pre_window_alert: bool, mode: str = "superseded_by_close") -> Dict[str, bool]:
+    """Only explicit clear close evidence can supersede a previous alert."""
+    if mode not in ("superseded_by_close", "carry_forward"):
+        raise DecisionError("PRE_WINDOW_ALERT_MODE_INVALID")
+    if type(pre_window_alert) is not bool:
+        raise DecisionError("PRE_WINDOW_ALERT_INVALID")
+    clear = ((type(close_alerts) is int and close_alerts == 0)
+             or (isinstance(close_alerts, (list, tuple)) and not close_alerts))
+    superseded = (pre_window_alert and mode == "superseded_by_close" and close_confirmed is True
+                  and close_positive is True and clear)
+    return {"pre_window_alert": pre_window_alert and not superseded, "superseded_pre_window_alert": superseded}
+
+
 def evaluate_pulse(pulse: Mapping[str, Any], rules: Mapping[str, Any], *,
                    session_state: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Evaluate one pulse; ``session_state`` is the ledger-held ratchet of the same session (or ``None``).
@@ -314,7 +485,12 @@ def evaluate_pulse(pulse: Mapping[str, Any], rules: Mapping[str, Any], *,
                            "severity": "critical" if abs(gap) >= multiple * limit else "high"})
     if pulse.get("event_flags"):
         alerts.append({"asset": None, "gap_pct": None, "severity": "high", "event": "EVENT_FLAG"})
-    guard_pct = levels[min(len(triggered), len(levels) - 1)]
+    prior_alert = resolve_stale_pre_window_alert(
+        pulse.get("close_alerts"), pulse.get("close_confirmed"), pulse.get("close_positive"),
+        pulse.get("pre_window_alert", False), rules["pre_window_alert_mode"])
+    if prior_alert["pre_window_alert"]:
+        alerts.append({"asset": None, "gap_pct": None, "severity": "high", "event": "PRE_WINDOW_ALERT"})
+    guard_pct = levels[min(len(triggered) + int(prior_alert["pre_window_alert"]), len(levels) - 1)]
     regime = classify_regime(pulse.get("regime_inputs"), rules["regime"])
     if alerts:
         alert_level = "ALERT"
@@ -353,7 +529,7 @@ def evaluate_pulse(pulse: Mapping[str, Any], rules: Mapping[str, Any], *,
     return {
         "phase": phase,
         "checkpoint_mode": {"pre": "pre_plan_only", "active": "active_plan_only", "post": "observe_only_post_cutoff"}[phase],
-        "triggered_guards": triggered, "alerts": alerts, "alert_count": len(alerts),
+        **prior_alert, "triggered_guards": triggered, "alerts": alerts, "alert_count": len(alerts),
         "missing_guards": missing, "alert_level": alert_level, "regime": regime, "regime_stance": stance,
         "guard_reserve_pct": guard_pct, "computed_reserve_pct": computed_pct, "reserve_pct": floor_pct,
         "reserve": monotone_reserve(floor_pct, reserve_ledger),
@@ -366,6 +542,10 @@ def evaluate_pulse(pulse: Mapping[str, Any], rules: Mapping[str, Any], *,
 # ---------------------------------------------------------------------------
 
 def score_facets(values: Sequence[Decimal], weights: Sequence[Decimal], cfg: Mapping[str, Any]) -> Dict[str, Any]:
+    if len(values) != 5 or len(weights) != len(values) or any(w <= 0 for w in weights):
+        raise DecisionError("FACET_WEIGHTS_INVALID")
+    if not all(0 <= v <= 100 for v in values):
+        raise DecisionError("FACET_VALUE_INVALID")
     total_w = sum(weights, Decimal(0))
     raw = sum((v * w for v, w in zip(values, weights)), Decimal(0)) / total_w
     score = min(max(tb.round_half_up(raw, 1), Decimal(0)), Decimal(100))
@@ -374,9 +554,36 @@ def score_facets(values: Sequence[Decimal], weights: Sequence[Decimal], cfg: Map
     return {"score": score, "tier": tier, "strength": strength}
 
 
+def score_telemetry(sample: Mapping[str, Any]) -> Dict[str, Decimal]:
+    """Convert measured benefit, capacity and duration ratios to comparable percentages."""
+    if not isinstance(sample, Mapping):
+        raise DecisionError("TELEMETRY_INVALID")
+
+    def ratio(numerator: str, denominator: str, *, inverse: bool = False) -> Decimal:
+        value, base = _d(sample.get(numerator), numerator), _d(sample.get(denominator), denominator)
+        if base <= 0:
+            raise DecisionError("TELEMETRY_BASE_INVALID", denominator)
+        pct = max(Decimal(0), min(Decimal(100), value * 100 / base))
+        return tb.round_half_up(100 - pct if inverse else pct, 2)
+
+    return {"short_roi": ratio("short_gain", "cost"), "long_roi": ratio("long_gain", "cost"),
+            "risk_containment": ratio("risk_used", "risk_budget", inverse=True),
+            "counter_limit": ratio("limits_covered", "limits_total"),
+            "rollback_agility": ratio("rollback_duration", "rollback_window", inverse=True)}
+
+
 def _facets_for(option_id: str, cfg: Mapping[str, Any], overrides: Mapping[str, Any]) -> List[Dict[str, Any]]:
     axes = cfg["radar_axes"]
-    src = overrides.get(option_id) or cfg["strategy_default_facets"][option_id]
+    src = overrides.get(option_id)
+    if src is None:
+        telemetry = cfg["decision_input"].get("strategy_telemetry")
+        if not isinstance(telemetry, Mapping):
+            raise DecisionError("TELEMETRY_INVALID")
+        scores = score_telemetry(telemetry.get(option_id))
+        if len(axes) != len(scores) or {a["id"] for a in axes} != set(scores):
+            raise DecisionError("FACET_AXES_INVALID")
+        src = {"values": [scores[a["id"]] for a in axes], "basis": "measured",
+               "reason": "Measured benefit, risk use, coverage and rollback ratios"}
     values = src["values"]
     if len(values) != len(axes):
         raise DecisionError("FACET_COUNT_INVALID", option_id)
@@ -407,23 +614,88 @@ def _adjust(facets: List[Dict[str, Any]], caps: Mapping[str, Any], mode: str, ru
     return notes
 
 
+def exposure_guard(regime: str, guarded: bool, reduced: Mapping[str, Any], allocated: Mapping[str, Any],
+                   sensitivity: Mapping[str, Any], cfg: Mapping[str, Any], *,
+                   buffer_assets: Iterable[str] = ()) -> Dict[str, Any]:
+    """Compare both equal and funded means on positive, non-reserve allocations."""
+    rules = cfg["risk_expansion_guard"]
+    return _measure_exposure(regime, guarded, reduced, allocated, sensitivity, rules,
+                             set(buffer_assets) | set(cfg["buffer_assets"]))
+
+
+def _measure_exposure(regime: str, guarded: bool, reduced: Mapping[str, Any], allocated: Mapping[str, Any],
+                      sensitivity: Mapping[str, Any], rules: Mapping[str, Any], excluded: set[str]) -> Dict[str, Any]:
+    strict = _bounded(rules["bounds"], "max_stress_exposure_delta", rules["max_stress_exposure_delta"])
+    normal = _bounded(rules["bounds"], "max_normal_exposure_delta", rules["max_normal_exposure_delta"])
+    if not 0 <= strict <= normal:
+        raise DecisionError("EXPOSURE_BOUNDS_INVALID")
+    active = regime != "NORMAL" or guarded is not False
+    ceiling = strict if active else normal
+
+    def funded(amounts: Mapping[str, Any]) -> Dict[str, Decimal]:
+        values = {a: _d(v, a) for a, v in amounts.items() if a not in excluded}
+        if any(v < 0 for v in values.values()):
+            raise DecisionError("EXPOSURE_AMOUNT_INVALID")
+        return {a: v for a, v in values.items() if v > 0}
+
+    source, target = funded(reduced), funded(allocated)
+    if not target:
+        return {"ok": True, "reason": None, "ceiling": ceiling, "simple_delta": 0, "weighted_delta": 0}
+    if any(sensitivity.get(a) is None for a in source.keys() | target.keys()):
+        return {"ok": False, "reason": "SENSITIVITY_COVERAGE_INCOMPLETE", "ceiling": ceiling}
+
+    def means(amounts: Mapping[str, Decimal]) -> tuple[Decimal, Decimal]:
+        if not amounts:
+            return Decimal(0), Decimal(0)
+        vals = {a: _d(sensitivity[a], a) for a in amounts}
+        return (sum(vals.values()) / len(vals),
+                sum(vals[a] * v for a, v in amounts.items()) / sum(amounts.values()))
+
+    before, after = means(source), means(target)
+    simple, weighted = after[0] - before[0], after[1] - before[1]
+    reason = None
+    if max(simple, weighted) > ceiling:
+        reason = "EXPOSURE_DELTA_EXCEEDED"
+    elif active and any(_d(sensitivity[a], a) < _d(rules["low_sensitivity_below"], "low") for a in source) and any(
+            _d(sensitivity[a], a) > _d(rules["high_sensitivity_above"], "high") for a in target):
+        reason = "LOW_TO_HIGH_SENSITIVITY_SWAP"
+    return {"ok": reason is None, "reason": reason, "ceiling": ceiling,
+            "simple_delta": simple, "weighted_delta": weighted}
+
+
 def risk_expansion_blocked(regime: str, reserve_pct: Decimal, reduce_assets: Sequence[str], allocate_assets: Sequence[str],
-                           sensitivity: Mapping[str, Any], rules: Mapping[str, Any]) -> Optional[str]:
-    """Return a reason string when allocating would expand risk under the configured guard."""
-    if regime == "UNKNOWN":
-        return "REGIME_UNKNOWN"
-    active = regime in rules["active_regimes"] or reserve_pct >= _d(rules["active_reserve_pct_at_least"], "active_reserve")
-    sens_r = [_d(sensitivity[a], a) for a in reduce_assets if sensitivity.get(a) is not None]
-    sens_a = [_d(sensitivity[a], a) for a in allocate_assets if sensitivity.get(a) is not None]
-    complete = len(sens_r) == len(reduce_assets) and len(sens_a) == len(allocate_assets)
-    if active and not complete:
-        return "SENSITIVITY_COVERAGE_INCOMPLETE"
-    if sens_r and sens_a and (tb.mean(sens_a) - tb.mean(sens_r)) > _d(rules["max_mean_sensitivity_gap"], "gap"):
-        return "MEAN_SENSITIVITY_GAP"
-    if active and any(s < _d(rules["low_sensitivity_below"], "low") for s in sens_r) and any(
-            s > _d(rules["high_sensitivity_above"], "high") for s in sens_a):
-        return "LOW_TO_HIGH_SENSITIVITY_SWAP"
-    return None
+                           sensitivity: Mapping[str, Any], rules: Mapping[str, Any], *,
+                           reduce_amounts: Optional[Mapping[str, Any]] = None,
+                           allocate_amounts: Optional[Mapping[str, Any]] = None,
+                           buffer_assets: Iterable[str] = (), guarded: bool = False) -> Optional[str]:
+    """Use funded totals when supplied. A list-only caller gets equal weights."""
+    active = guarded or regime in rules["active_regimes"] or reserve_pct >= _d(
+        rules["active_reserve_pct_at_least"], "active_reserve")
+    reduced = dict.fromkeys(reduce_assets, 1) if reduce_amounts is None else reduce_amounts
+    allocated = dict.fromkeys(allocate_assets, 1) if allocate_amounts is None else allocate_amounts
+    return _measure_exposure(regime, active, reduced, allocated, sensitivity, rules, set(buffer_assets))["reason"]
+
+
+def _plan_guard(cfg: Mapping[str, Any], regime: str, reserve_pct: Decimal,
+                tranches: Sequence[Mapping[str, Any]], guarded: bool) -> Dict[str, Any]:
+    rules = cfg["risk_expansion_guard"]
+    active = guarded or regime in rules["active_regimes"] or reserve_pct >= _d(
+        rules["active_reserve_pct_at_least"], "active_reserve")
+    red = tb.tranche_totals(tranches, "reduce_amounts")
+    alloc = tb.tranche_totals(tranches, "allocate_amounts")
+    result = exposure_guard(regime, active, red, alloc, cfg["decision_input"].get("sensitivity") or {}, cfg)
+    if regime == "UNKNOWN" and any(v > 0 and a not in cfg["buffer_assets"] for a, v in alloc.items()):
+        return {**result, "ok": False, "reason": "REGIME_UNKNOWN"}
+    return result
+
+
+def _guard_targets(cfg: Mapping[str, Any]) -> Sequence[str]:
+    targets = cfg["risk_expansion_guard"]["applies_to"]
+    required = {cfg["strategy_ids"][k] for k in ("allocate", "rotation", "barbell")}
+    if (not isinstance(targets, list) or not all(isinstance(item, str) for item in targets)
+            or len(targets) != len(required) or set(targets) != required):
+        raise DecisionError("EXPOSURE_TARGETS_INVALID")
+    return targets
 
 
 def validate_bundle(bundle: Mapping[str, Any], cfg: Mapping[str, Any]) -> Dict[str, Any]:
@@ -468,6 +740,8 @@ def validate_bundle(bundle: Mapping[str, Any], cfg: Mapping[str, Any]) -> Dict[s
                 or int(computed["strength"]) != again["strength"]):
             raise DecisionError("STRATEGY_COMPUTED_MISMATCH", opt["option_id"])
         if opt["option_id"] in cfg["paired_required_option_ids"] and opt.get("selectable"):
+            if opt["plan"].get("tranches") != opt.get("tranches"):
+                raise DecisionError("STRATEGY_TRANCHES_MISMATCH", opt["option_id"])
             try:
                 tb.validate_paired_plan(opt["plan"], action=cfg["paired_tranche_action"],
                                         execution_order=cfg["paired_execution_order"])
@@ -496,6 +770,10 @@ def _validate_effective_amounts(bundle: Mapping[str, Any], opt: Mapping[str, Any
     if not isinstance(limits, Mapping):
         raise DecisionError("STRATEGY_LIMITS_REQUIRED", "bundle.limits")
     reserve_pct = _d(bundle.get("reserve_pct", 0), "reserve_pct")
+    if opt["option_id"] in _guard_targets(cfg):
+        guard = _plan_guard(cfg, bundle["regime"], reserve_pct, tranches, bundle["guarded"])
+        if not guard["ok"] or jsonable(guard) != jsonable(opt.get("exposure_guard")):
+            raise DecisionError("RISK_EXPANSION_BLOCKED", guard["reason"] or "GUARD_MISMATCH")
     barbell = opt.get("option_id") == cfg["strategy_ids"]["barbell"]
     needs_reserve = barbell and bool(limits.get("reserve_assets")) and reserve_pct > 0
     try:
@@ -534,6 +812,7 @@ def _equal_legs(total: Decimal, assets: Sequence[str]) -> Dict[str, Decimal]:
 
 
 def build_plan(cfg: Mapping[str, Any], rank_fn: Callable[[Mapping[str, Any]], Any] = default_internal_rank, *,
+               store: Optional[DecisionLedger] = None,
                session_state: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Run the full plan-only pipeline on the resolved config; returns the bundle and context.
 
@@ -541,6 +820,9 @@ def build_plan(cfg: Mapping[str, Any], rank_fn: Callable[[Mapping[str, Any]], An
     (:meth:`DecisionLedger.session_state`); ``None`` means no ledger is bound.
     """
     require_plan_only(cfg, "config")
+    _delta_policy(cfg)
+    if cfg["require_pre_step_delta"] and store is None:
+        raise DecisionError("DELTA_STORE_REQUIRED")
     for key in ("paired_tranche_action", "paired_execution_order"):
         if cfg[key] != {"paired_tranche_action": tb.PAIRED_ACTION, "paired_execution_order": tb.PAIRED_EXECUTION_ORDER}[key]:
             raise DecisionError("PAIRED_CONTRACT_INVALID", key)
@@ -598,9 +880,14 @@ def build_plan(cfg: Mapping[str, Any], rank_fn: Callable[[Mapping[str, Any]], An
     tick = _d(tr_cfg["tick"], "tick")
     allocate = engines["allocate_basket"]
     scores = {a: v["score"] for a, v in consensus.items()}
+    mode = cap_cfg["allocation_mode"]
+    if mode not in ("equal_weight", "capacity_weighted"):
+        raise DecisionError("ALLOCATION_MODE_INVALID")
+    weighted = mode == "capacity_weighted"
+    slot_floor = _d(cap_cfg["per_slot_floor"], "per_slot_floor") if weighted else Decimal(0)
     ranking = tb.rank_reduce_candidates(positions, caps, allocate_assets=allocate, buffer_assets=buffers,
                                         scores=scores, preference=inp.get("reduce_preference") or [],
-                                        min_reducible=cap_table["min_reducible"], tranche_minimum=tick * count,
+                                        min_reducible=cap_table["min_reducible"], tranche_minimum=slot_floor if weighted else tick * count,
                                         protect_score_above=cap_cfg.get("protect_score_above"))
     risk_assets = allocate if reserve_pct < 100 else []
     gross_rotation = tb.required_gross(allocate, 0, None, count, tick) if allocate else Decimal(0)
@@ -609,17 +896,31 @@ def build_plan(cfg: Mapping[str, Any], rank_fn: Callable[[Mapping[str, Any]], An
     else:
         gross_barbell = Decimal(0)
     targets = [g for g in (gross_rotation, gross_barbell) if g > 0]
-    basket = tb.search_equal_weight_basket(ranking["ranked"], caps, targets, basket_limit=int(tr_cfg["basket_limit"]))
-    reduce_assets = basket["selected"]
+    limit = int(tr_cfg["basket_limit"])
     groups = {str(p["asset"]): str(p["group"]) for p in positions if p.get("group")}
     max_group_share = cap_cfg["max_group_share_pct"] if groups else None
     reserve_assets = buffers[:1]
+    independent_total = gross_rotation if gross_rotation > 0 else tick * count
+    if weighted:
+        by_target = {total: tb.search_capacity_basket(
+            ranking["ranked"], caps, [total], basket_limit=limit, per_slot_floor=slot_floor,
+            groups=groups, max_group_share_pct=max_group_share)
+            for total in sorted(set(targets + [independent_total]), reverse=True)}
+        basket = next((b for b in by_target.values() if b["feasible"]), by_target[independent_total])
+    else:
+        basket = tb.search_equal_weight_basket(ranking["ranked"], caps, targets, basket_limit=limit)
+    basket["allocation_mode"] = mode
+    reduce_assets = basket["selected"]
 
     def capped_reduce(total: Decimal) -> tuple[Dict[str, Decimal], List[Dict[str, Any]]]:
+        if weighted:
+            if not total:
+                return {}, []
+            return by_target[total]["amounts"], by_target[total]["group_share"]
         legs = _equal_legs(total, reduce_assets)
-        if not legs:
+        if not legs or not groups:
             return legs, []
-        return tb.apply_group_share_cap(legs, groups, max_group_share_pct=cap_cfg["max_group_share_pct"]) if groups else (legs, [])
+        return tb.apply_group_share_cap(legs, groups, max_group_share_pct=max_group_share)
 
     def final_check(tranches: Sequence[Mapping[str, Any]], *, min_reserve_pct: Optional[Decimal] = None,
                     self_funded: bool = False) -> Dict[str, Any]:
@@ -640,8 +941,8 @@ def build_plan(cfg: Mapping[str, Any], rank_fn: Callable[[Mapping[str, Any]], An
         return tb.round_half_up(amount * 100 / total_mark, 2)
 
     # S2 independent reduce
-    r_legs, group_notes = capped_reduce(gross_rotation if gross_rotation > 0 else tick * count)
-    if not reduce_assets:
+    r_legs, group_notes = capped_reduce(independent_total)
+    if not r_legs:
         blocked[ids["reduce"]] = "NO_REDUCE_CANDIDATES"
     s2_tranches = tb.single_sided_tranches(r_legs, tranche_count=count, min_leg=min_leg,
                                            action=tb.REDUCE_ONLY_ACTION, times=times) if r_legs else []
@@ -672,9 +973,9 @@ def build_plan(cfg: Mapping[str, Any], rank_fn: Callable[[Mapping[str, Any]], An
             retained = sum(legs.values(), Decimal(0)) - sum(alloc_legs.values(), Decimal(0))
             if retained > 0:
                 alloc_legs[buffers[0]] = retained
-        cov = tb.coverage(caps, reduce_assets, gross)
+        cov = tb.coverage(caps, list(legs), gross, allocation_mode=mode, per_slot_floor=slot_floor)
         reason = None
-        if not reduce_assets or not alloc_legs:
+        if not legs or not alloc_legs:
             reason = "PAIRED_TRANCHE_INCOMPLETE"
         elif not cov["sufficient"] or sum(legs.values(), Decimal(0)) < sum(alloc_legs.values(), Decimal(0)):
             reason = "STRATEGY_FUNDING_INSUFFICIENT"
@@ -705,11 +1006,12 @@ def build_plan(cfg: Mapping[str, Any], rank_fn: Callable[[Mapping[str, Any]], An
         plans[oid] = {"targets": {"reduce": sorted(legs), "allocate": sorted(alloc_legs)}, "plan": plan,
                       "tranches": plan.get("tranches", []), "coverage": cov, "final_check": check,
                       "turnover_pct": turnover(sum(legs.values(), Decimal(0)))}
-    guard = risk_expansion_blocked(regime, reserve_pct, reduce_assets, allocate, inp.get("sensitivity") or {},
-                                   cfg["risk_expansion_guard"])
-    if guard:
-        for oid in cfg["risk_expansion_guard"]["applies_to"]:
-            blocked.setdefault(oid, "RISK_EXPANSION_BLOCKED:" + guard)
+    guarded = pulse.get("alert_level") != "CLEAR" or inp["pulse"].get("guarded", False) is not False
+    for oid in _guard_targets(cfg):
+        guard = _plan_guard(cfg, regime, reserve_pct, plans[oid]["tranches"], guarded)
+        plans[oid]["exposure_guard"] = guard
+        if not guard["ok"]:
+            blocked.setdefault(oid, "RISK_EXPANSION_BLOCKED:" + guard["reason"])
     if pulse["phase"] in ("post", "skipped"):
         for oid in ids.values():
             if oid != ids["hold"]:
@@ -766,7 +1068,7 @@ def build_plan(cfg: Mapping[str, Any], rank_fn: Callable[[Mapping[str, Any]], An
     bundle_body = {
         "authority": PLAN_ONLY, "revision": int(inp.get("revision", 1)), "as_of": inp["as_of"],
         "options": options, "recommended_option_id": best["option_id"], "comparison_option_id": ids["hold"],
-        "flags": flags, "reserve_pct": reserve_pct, "regime": regime, "phase": pulse["phase"],
+        "flags": flags, "guarded": guarded, "reserve_pct": reserve_pct, "regime": regime, "phase": pulse["phase"],
         "limits": {"caps_after_rules": caps, "groups": groups, "max_group_share_pct": max_group_share,
                    "reserve_assets": list(reserve_assets)},
         "self_evolution_state": {"epoch": cfg["self_evolution_variables"]["epoch"], "max_reduce_fraction": fraction,
@@ -775,13 +1077,18 @@ def build_plan(cfg: Mapping[str, Any], rank_fn: Callable[[Mapping[str, Any]], An
     proposal_sha = sha256_doc(bundle_body)
     bundle = {**bundle_body, "bundle_id": "bundle-" + proposal_sha[:16], "proposal_sha256": proposal_sha}
     validate_bundle(bundle, cfg)
-    return {
+    result = {
         "authority": PLAN_ONLY, "consensus": consensus, "engines": engines, "pulse": pulse,
         "capacity": {**cap_table, "caps_after_rules": caps, "momentum": momentum_notes, "group_share": group_notes},
         "reduce_ranking": ranking, "reduce_basket": basket,
         "pool": {"gross_rotation": gross_rotation, "gross_barbell": gross_barbell, "tranche_count": count, "times": times},
         "bundle": bundle,
     }
+    if cfg["require_pre_step_delta"]:
+        result["pre_step_gate"] = validate_execution_gate(
+            cfg, bundle["bundle_id"], store=store, delta_record=inp.get("delta_record"),
+            window_utc=inp.get("window_utc", inp["pulse"]["execution_cutoff"]), now_utc=inp["pulse"]["now"])
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -799,6 +1106,7 @@ class DecisionLedger:
         self.dir = Path(directory)
         self.proposals = HashChainLedger(self.dir / "proposals.jsonl")
         self.decisions = HashChainLedger(self.dir / "decisions.jsonl")
+        self.deltas = HashChainLedger(self.dir / "deltas.jsonl")
         self.pulses = HashChainLedger(self.dir / "pulses.jsonl")
 
     # -- session pulse ratchet --------------------------------------------
@@ -823,6 +1131,8 @@ class DecisionLedger:
         record = jsonable({"kind": "pulse_checkpoint", "authority": PLAN_ONLY, "session_id": sid,
                            "session_key": session_key(sid), "phase": pulse["phase"], "reserve_pct": pulse["reserve_pct"],
                            "reserved": (pulse.get("reserve") or {}).get("reserved", Decimal(0)),
+                           "pre_window_alert": pulse.get("pre_window_alert", False),
+                           "superseded_pre_window_alert": pulse.get("superseded_pre_window_alert", False),
                            "policy_sha256": policy_sha256})
 
         def existing(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -835,7 +1145,7 @@ class DecisionLedger:
         return self.pulses.append(lambda rows: {**record, "seq": len(rows) + 1}, existing=existing)
 
     def _rows(self, ledger: HashChainLedger) -> List[Dict[str, Any]]:
-        rows = ledger.rows()
+        rows = ledger.rows(strict=True)
         for row in rows:
             if row.get("kind") != "ledger_repair":
                 require_plan_only(row, f"row {row.get('sha256', '')[:12]}")
@@ -843,11 +1153,19 @@ class DecisionLedger:
 
     def propose(self, bundle: Mapping[str, Any]) -> Dict[str, Any]:
         require_plan_only(bundle, "bundle")
+        body = {k: v for k, v in bundle.items() if k not in ("bundle_id", "proposal_sha256")}
+        digest = sha256_doc(body)
+        if digest != bundle.get("proposal_sha256") or bundle.get("bundle_id") != "bundle-" + digest[:16]:
+            raise DecisionError("PROPOSAL_CHANGED")
         record = {"kind": "strategy_proposal", "authority": PLAN_ONLY, "bundle_id": bundle["bundle_id"],
                   "revision": int(bundle["revision"]), "proposal_sha256": bundle["proposal_sha256"],
                   "as_of": bundle["as_of"], "recommended_option_id": bundle["recommended_option_id"],
-                  "options": [{"option_id": o["option_id"], "selectable": bool(o["selectable"]),
+                  "comparison_option_id": bundle["comparison_option_id"],
+                  "options": [{"option_id": o["option_id"], "selectable": o["selectable"] is True,
+                               "score": o["computed"]["score"],
+                               "facets": o["facets"],
                                "blocked_reason": o.get("blocked_reason")} for o in bundle["options"]]}
+        record = jsonable(record)
 
         def existing(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
             return next((r for r in rows if _strip_chain(r) == record), None)
@@ -860,6 +1178,30 @@ class DecisionLedger:
         if not rows:
             raise DecisionError("BUNDLE_UNKNOWN", bundle_id)
         return rows[-1]
+
+    def record_pre_step_delta(self, delta: Mapping[str, Any]) -> Dict[str, Any]:
+        """Append one observation for this exact proposal. A repeat of the latest is idempotent."""
+        require_plan_only(delta, "delta")
+        proposal = self._latest_proposal(str(delta.get("bundle_id", "")))
+        if (delta.get("kind") != "pre_step_delta" or delta.get("revision") != proposal["revision"]
+                or delta.get("proposal_sha256") != proposal["proposal_sha256"]):
+            raise DecisionError("DELTA_LEDGER_MISMATCH")
+        record = jsonable(delta)
+        observed = _ts(record.get("observed_utc"), "observed_utc")
+
+        def existing(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+            latest = next((r for r in reversed(rows) if r.get("bundle_id") == record["bundle_id"]
+                           and r.get("window_utc") == record["window_utc"]), None)
+            if latest is not None:
+                if _strip_chain(latest) == record:
+                    return latest
+                last_time = _ts(latest["observed_utc"], "observed_utc")
+                if observed < last_time or (observed == last_time and not record.get("hard_stop_reasons")):
+                    raise DecisionError("DELTA_STALE")
+            return None
+
+        self._rows(self.deltas)
+        return self.deltas.append(record, existing=existing)
 
     def select(self, selection: Mapping[str, Any], *, max_note_chars: int) -> Dict[str, Any]:
         proposal = self._latest_proposal(str(selection.get("bundle_id", "")))
@@ -933,8 +1275,9 @@ class DecisionLedger:
         return self.decisions.append(record, existing=existing)
 
     def verify(self) -> Dict[str, Any]:
-        return {"proposals": self.proposals.verify(), "decisions": self.decisions.verify(),
-                "pulses": self.pulses.verify()}
+        return {name: ledger.verify(strict=True) for name, ledger in (
+            ("proposals", self.proposals), ("decisions", self.decisions),
+            ("pulses", self.pulses), ("deltas", self.deltas))}
 
 
 def persistence_block(bundle: Mapping[str, Any], proposal_row: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -1003,7 +1346,8 @@ def _gate_receipt(cfg: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="pwos decision-cmd", description=__doc__.splitlines()[0])
     add_three_layer_cli_arguments(parser)
-    parser.add_argument("command", choices=("score", "plan", "select", "resolve", "verify-ledger", "pulse", "render-html"))
+    parser.add_argument("command", choices=("score", "plan", "select", "resolve", "verify-ledger", "pulse", "render-html",
+                                             "record-delta", "resolve-deadline"))
     parser.add_argument("--out-dir", type=Path, help="plan: write plan.json/receipt.json into a new directory")
     parser.add_argument("--out", type=Path, help="render-html: output HTML path")
     args = parser.parse_args(argv)
@@ -1025,7 +1369,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             raise DecisionError("OUT_DIR_EXISTS", args.out_dir.name)
         ledger_dir = (cfg.get("ledger") or {}).get("dir")
         ledger = DecisionLedger(ledger_dir) if ledger_dir else None
-        if cmd in ("select", "resolve", "verify-ledger") and ledger is None:
+        if cmd in ("select", "resolve", "verify-ledger", "record-delta", "resolve-deadline") and ledger is None:
             raise DecisionError("LEDGER_DIR_REQUIRED", "--set ledger.dir=<path>")
         session_id: Optional[str] = None
         session_state: Optional[Dict[str, Any]] = None
@@ -1053,7 +1397,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             out = {"authority": PLAN_ONLY, "pulse": pulse}
         elif cmd in ("plan", "render-html"):
             gate = _gate_receipt(cfg)
-            result = build_plan(cfg, session_state=session_state)
+            result = build_plan(cfg, session_state=session_state, store=ledger)
             result["pre_action_gate"] = gate
             proposal_row = ledger.propose(result["bundle"]) if ledger is not None else None
             if ledger is not None and session_id is not None:
@@ -1078,6 +1422,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         ensure_ascii=False, indent=2, sort_keys=True) + "\n"
                     out = {"authority": PLAN_ONLY, "out_dir": args.out_dir.name,
                            "files": _write_out_dir(args.out_dir, files), "receipt": receipt}
+        elif cmd in ("record-delta", "resolve-deadline"):
+            inp = cfg["decision_input"]
+            bundle_id = inp["bundle_id"]
+            window = inp.get("window_utc", inp["pulse"]["execution_cutoff"])
+            if cmd == "record-delta":
+                delta = evaluate_pre_step_delta(cfg, ledger._latest_proposal(bundle_id), inp["proposed_deltas"],
+                                                inp["hard_stop_reasons"], observed_utc=inp["observed_utc"],
+                                                window_utc=window)
+                out = {"authority": PLAN_ONLY, "row": ledger.record_pre_step_delta(delta)}
+            else:
+                out = resolve_choice_at_deadline(ledger, bundle_id, window, inp.get("delta_record"), cfg,
+                                                 now_utc=inp["pulse"]["now"])
         elif cmd == "select":
             out = {"authority": PLAN_ONLY, "row": ledger.select(cfg.get("selection") or {},
                                                                max_note_chars=int(cfg["ledger"]["max_custom_note_chars"]))}
@@ -1085,7 +1441,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             out = {"authority": PLAN_ONLY, "row": ledger.resolve(cfg.get("resolution") or {})}
         else:
             verdict = ledger.verify()
-            out = {"authority": PLAN_ONLY, "ok": all(verdict[k]["ok"] for k in ("proposals", "decisions", "pulses")), **verdict}
+            out = {"authority": PLAN_ONLY, "ok": all(v["ok"] for v in verdict.values()), **verdict}
         print(json.dumps(jsonable(out), ensure_ascii=False, indent=2, sort_keys=True))
         return 0 if out.get("ok", True) else 2
     except (ConfigRefusal, DecisionError, CalibrationError, LedgerError, tb.TrancheError) as exc:

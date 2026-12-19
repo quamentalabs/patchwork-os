@@ -18,7 +18,7 @@ paradigms:
 
 This procedure turns neutral evidence about a set of assets (`ASSET_A` to `ASSET_J`) from several sources (`SOURCE_1` to `SOURCE_5`) into a reviewable, plan-only decision bundle. It is domain agnostic: an asset is any divisible holding, a source is any scored opinion feed, and `BUFFER_UNIT` is the reserve that funds or absorbs moves. The engine plans and records; it never executes, and every receipt states `orders_submitted: false`.
 
-Entry points: `python -m patchwork_os.decision_cmd_engine --config-json config/decision_cmd.example.json [--input-json FILE] [--set key=value] <score|plan|select|resolve|verify-ledger|pulse|render-html>` and `python -m patchwork_os.self_evolution_calibrator ... <validate|propose|rollback-check>`.
+Entry points: `python -m patchwork_os.decision_cmd_engine --config-json config/decision_cmd.example.json [--input-json FILE] [--set key=value] <score|plan|record-delta|resolve-deadline|select|resolve|verify-ledger|pulse|render-html>` and `python -m patchwork_os.self_evolution_calibrator ... <validate|propose|rollback-check>`.
 
 ## Invariants
 
@@ -48,11 +48,20 @@ Derive the phase from the injected clock and cutoff, count guard triggers, class
 
 ### Stage 4: Plan Paired Tranches and Rank Five Strategies
 
-Rank reduce candidates with recorded reject rules, search the largest equal-weight basket that covers the gross target, split legs to the cent with min-leg consolidation and build paired tranches. Apply blocking, hold-first, expansion-penalty and full-reserve gating before scoring, then run the rank-conflict self check.
+Choose `capacity.allocation_mode` as `equal_weight` or `capacity_weighted`. The latter requires enough combined capacity and a floor per slot. Distribute residual cents deterministically and conserve the entire percentage budget even across three or seven steps.
+
+A confirmed positive close with zero alerts supersedes an earlier pre-window alert for the next cycle. Preserve the audit flag and any reserve already held in the same session. Compare both simple and funded exposure changes on the final amounts, excluding buffer slots. Only unguarded `NORMAL` uses the normal ceiling. Score five bounded axes from `decision_input.strategy_telemetry`, then apply the configured gates before ranking.
 
 ### Stage 5: Record, Select and Resolve Through the Ledger
 
-Append the bundle to `proposals.jsonl`, record exactly one choice per bundle in `decisions.jsonl` after revision and digest checks, and resolve it only with a matching `If-Match` choice digest. Verify both chains before trusting any history.
+Append the bundle to `proposals.jsonl`, record exactly one choice per bundle in `decisions.jsonl` after revision and digest checks, and resolve it only with a matching `If-Match` choice digest. Use four checkpoints for incremental review.
+
+1. Persist the baseline with `plan` and `ledger.dir`.
+2. Run `record-delta` and set these fields under `decision_input` using `bundle_id`, `observed_utc`, `window_utc`, signed `proposed_deltas` in percentage points and `hard_stop_reasons`. A hard stop always holds the plan. The default band is 15 percent (5 to 30) and the choice deadline is three minutes before the window (1 to 10).
+3. Supply the returned row as `decision_input.delta_record` to `resolve-deadline`. The inclusive band allows a plan adjustment. Outside it, an on-time choice wins. At the deadline, rank selectable options by score, risk containment, long ROI, baseline preference and ascending identifier.
+4. Repeat `plan` with `require_pre_step_delta=true` and the same window and row. The gate verifies the latest matching ledger entry and refuses stale, future, expired or unresolved observations. All outcomes remain plan-only.
+
+Use `pwos wait-decision --store-root DIR --after-seq auto --kind choice` to wait for the next verified choice. Resume with the returned sequence. Exit 0 reports an event, 3 a timeout or empty `--once` check, and 2 invalid input or a corrupt chain. Zero timeout waits indefinitely unless `--once` is set.
 
 ### Stage 6: Close the Loop With Bounded Calibration
 
@@ -61,7 +70,7 @@ Feed measured counterfactual outcomes against the hold option into the calibrato
 ## Artifacts and Verification Gates
 
 - `plan.json` and `receipt.json` (config, input and effective digests, bundle digest, `orders_submitted: false`) written into a new directory via staged rename.
-- `proposals.jsonl`, `decisions.jsonl` and `pulses.jsonl` hash chains; `verify-ledger` must report every chain intact.
+- `proposals.jsonl`, `decisions.jsonl`, `deltas.jsonl` and `pulses.jsonl` hash chains must all pass `verify-ledger`.
 - Self-contained `decision_cmd.html` rendered from the plan with zero external assets. It builds a `select` input document only for a persisted proposal (`persistence.mode: persisted_proposal` with a proposal row digest bound to the bundle); an unpersisted preview is shown with `PREVIEW_NOT_PERSISTED` and its export stays disabled.
 - Argument errors (`OUT_REQUIRED`, `OPTION_INVALID`, `OUT_DIR_EXISTS`, `SESSION_ID_INVALID`) are refused before any ledger or output directory is created.
 - Determinism gate: three runs of `plan` on the same layers produce byte-identical output.

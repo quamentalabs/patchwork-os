@@ -242,6 +242,24 @@ def _canonical_sha256(obj: Any) -> str:
     return "sha256:" + hashlib.sha256(raw).hexdigest()
 
 
+def _check_locked_paths(layer: Mapping[str, Any], locked: frozenset[str]) -> None:
+    """A dotted lock protects the subtree and also rejects replacement of any parent."""
+    for key in sorted(locked):
+        if key in layer:
+            raise ConfigRefusal("LOCKED_KEY_OVERRIDE_REFUSED", key)
+        if "." not in key:
+            continue
+        current = layer
+        for segment in key.split("."):
+            if not isinstance(current, Mapping):
+                raise ConfigRefusal("LOCKED_KEY_OVERRIDE_REFUSED", key)
+            if segment not in current:
+                break
+            current = current[segment]
+        else:
+            raise ConfigRefusal("LOCKED_KEY_OVERRIDE_REFUSED", key)
+
+
 def resolve_locked_config(
     config_json: Path | str | Mapping[str, Any],
     input_json: Path | str | Mapping[str, Any] | None = None,
@@ -252,7 +270,7 @@ def resolve_locked_config(
 ) -> Dict[str, Any]:
     """Resolve ``config-json < input-json < --set`` with fail-closed locked-key and schema checks.
 
-    * ``security_locked_keys`` listed in the config layer can never be changed by the
+    * ``security_locked_keys`` (top-level names or dotted paths) cannot be changed by the
       input layer or by ``--set`` (``LOCKED_KEY_OVERRIDE_REFUSED``).
     * ``--set`` may only target top-level keys that exist in the merged config/input
       document or are listed in ``allow_new_top_keys`` (``UNKNOWN_SCHEMA_KEY``).
@@ -272,16 +290,13 @@ def resolve_locked_config(
     locked = frozenset(locked_raw) | {LOCKED_KEYS_FIELD}
 
     layer = read_json_object(input_json, "input_json")
-    hit = sorted(locked.intersection(layer))
-    if hit:
-        raise ConfigRefusal("LOCKED_KEY_OVERRIDE_REFUSED", ",".join(hit))
+    _check_locked_paths(layer, locked)
     merged = _deep_merge(base, layer)
 
     known = set(merged) | set(allow_new_top_keys)
     overrides = parse_manual_kv_pairs(set_pairs)
+    _check_locked_paths(overrides, locked)
     for top in overrides:
-        if top in locked:
-            raise ConfigRefusal("LOCKED_KEY_OVERRIDE_REFUSED", top)
         if top not in known:
             raise ConfigRefusal("UNKNOWN_SCHEMA_KEY", top)
     merged = _deep_merge(merged, overrides)

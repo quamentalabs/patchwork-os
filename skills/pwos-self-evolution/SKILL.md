@@ -42,6 +42,8 @@ Run `report` to join events and receipts into `unattested`, `binding_mismatch`, 
 
 ### Stage 4: Return to the Outcome and Qualify
 
+Keep the proposal digest, pre-step delta, close-alert supersession and both exposure measures with the observation. Distinguish an operator choice from a timeout fallback. A plan, a deploy stamp or a capacity reading alone cannot establish an executed outcome. Use measured benefit, cost, risk budget, limit coverage and rollback duration to reassess the five axes.
+
 When the real outcome is known, run `record-outcome` with any unforeseen impacts, then `qualify`. Report the verdict as returned; an ineligible verdict is the result.
 
 ## Artifacts and Verification Gates

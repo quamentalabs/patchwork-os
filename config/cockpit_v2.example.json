@@ -32,9 +32,14 @@
     "port": 0,
     "state_dir": ".patchwork/cockpit-v2",
     "max_body_bytes": 65536,
+    "post_drain": {"max_bytes": 4194304, "timeout_seconds": 0.25},
     "heartbeat_seconds": 15,
     "sse_typed_queue_cap": 32,
     "request_timeout_seconds": 10
+  },
+  "running_revision": null,
+  "launch_capacity": {
+    "max_sessions": 8
   },
   "auth": {
     "mode": "strict",

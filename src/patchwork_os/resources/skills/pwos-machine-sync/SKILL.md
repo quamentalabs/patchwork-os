@@ -20,7 +20,7 @@ This procedure keeps five agent runtimes (`cc`, `codex`, `agy`, `kiro`, `muse`) 
 
 - Configuration resolves in the order `config-json < input-json < --set key=value`; at most `max_manual_overrides` `--set` flags are accepted.
 - `authority`, `runtimes`, `forbid_external_push` and `allowed_subcommands` are security-locked; an overlay that touches them exits 2 with `LOCKED_KEY_OVERRIDE_REFUSED`.
-- Every location is a template (`~/...` or `{repo_root}/...`); an absolute host path in config is refused with `ABSOLUTE_PATH_REFUSED`, so no machine name or user directory is ever committed.
+- Every local write location is a template (`~/...` or `{repo_root}/...`); an absolute host path in config is refused with `ABSOLUTE_PATH_REFUSED`, so no machine name or user directory is ever committed.
 - Only the text between the `PWOS-HOST-RULES` markers is managed; a file without markers is `refuse_unmanaged`, a file with broken markers is `refuse_malformed`, and operator text outside the block is preserved byte for byte.
 - MCP parity compares command, arguments and environment key names only; secret values are never read into a report and never overwritten.
 - A surface that cannot be measured is reported as `not_run` with `blocked_by`, never as in sync. Completeness is counted per active surface and per runtime (`measurement.complete`, `measurement.not_measured`); any unmeasured entry makes the top-level `parity_status` `not_measured` and `verify-parity` exit 1.
@@ -31,7 +31,7 @@ This procedure keeps five agent runtimes (`cc`, `codex`, `agy`, `kiro`, `muse`) 
 
 ### Stage 1: Resolve the Plan
 
-Run `pwos machine-sync --config-json config/machine_sync.example.json --input-json <machine.json> resolve-plan` to print the runtimes and surfaces that will be compared. The input file maps each runtime target to `~`-relative locations for the current machine.
+Run `pwos machine-sync --config-json config/machine_sync.example.json --input-json <machine.json> resolve-plan` to print the runtimes and surfaces that will be compared. List primary and secondary skill roots under `runtime_targets.<runtime>.skills` to audit both. For a POSIX hook projection, supply `target_root` and a single executable as `interpreter_override`. POSIX normalization and quoting keep destination paths independent of the rendering host.
 
 ### Stage 2: Audit Drift Read-Only
 
@@ -39,7 +39,7 @@ Run `audit` (always exit 0) or `verify-parity` (exit 0 only when `parity_status`
 
 ### Stage 3: Dry-Run the Sync
 
-Run `sync` without `--set execute=true` and review every planned action (`create`, `replace`, `unchanged`, `refuse_unmanaged`, `refuse_malformed`). To adopt management in an existing instruction file, copy the markers from `templates/host-rules.example.md`; text outside them stays the owner's. Skill package drift is reported only; copying packages stays an explicit operator decision.
+Run `sync` without `--set execute=true` and review every planned action (`create`, `replace`, `unchanged`, `refuse_unmanaged`, `refuse_malformed`). To adopt management in an existing instruction file, copy the markers from `templates/host-rules.example.md`; text outside them stays the owner's. Machine sync reports skill drift. To copy skills, set `runtime_skill_mirrors` in a resource mirror overlay to a map of families to destination lists. Preview `pwos resource-mirror --config-json config/resource_mirror.example.json --input-json FILE sync` before adding `--set execute=true`. Same-file aliases are preserved, unrelated links and junctions block writes, and runtime-only files are retained.
 
 ### Stage 4: Execute, Back Up and Re-Verify
 

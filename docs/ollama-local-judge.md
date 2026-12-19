@@ -5,7 +5,7 @@ The local judge is advisory and cannot authorize native task completion or revie
 Initialize with `pwos --root WORKSPACE init`, then explicitly edit `WORKSPACE/.patchwork/config.json`:
 
 ```json
-{"schema_version":1,"binding":"example-scope","runtimes":{},"local_judge":{"protocol":"ollama","url":"http://127.0.0.1:11434","model":"YOUR-EXPLICIT-LOCAL-MODEL","admission":"resident_gpu_only","timeout_seconds":30}}
+{"schema_version":1,"binding":"example-scope","runtimes":{},"local_judge":{"protocol":"ollama","url":"http://localhost:11434","model":"YOUR-EXPLICIT-LOCAL-MODEL","admission":"resident_gpu_only","timeout_seconds":30}}
 ```
 
 Preserve existing runtime entries. Prepare an event JSON file: `{"binding":"example-scope","raw_path":"ABSOLUTE-PATH"}`. Invoke `pwos --root WORKSPACE hook run --input EVENT.json`.

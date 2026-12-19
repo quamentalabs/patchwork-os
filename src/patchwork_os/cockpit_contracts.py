@@ -109,6 +109,19 @@ def next_key_batch(pending: str, max_bytes: int = 4096) -> str:
     return "".join(out_chars)
 
 
+def launch_capacity(*, max_sessions: int, live_sessions: int) -> dict[str, Any]:
+    """Report observed session headroom. The counts do not grant launch authority."""
+    if (type(max_sessions) is not int or max_sessions < 1
+            or type(live_sessions) is not int or live_sessions < 0):
+        raise ContractRefusal("LAUNCH_CAPACITY_INVALID")
+    return {
+        "max_sessions": max_sessions,
+        "live_sessions": live_sessions,
+        "available_slots": max(0, max_sessions - live_sessions),
+        "can_launch": live_sessions < max_sessions,
+    }
+
+
 def validate_launch_request(
     req: Mapping[str, Any],
     catalog: Mapping[str, Any],
