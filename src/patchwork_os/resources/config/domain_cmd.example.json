@@ -11,6 +11,7 @@
     "csp_header"
   ],
   "allowed_hosts": [
+    "127.0.0.1",
     "localhost"
   ],
   "csp_header": "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
@@ -24,7 +25,7 @@
   "max_body_bytes": 1048576,
   "post_drain": {"max_bytes": 4194304, "timeout_seconds": 0.25},
   "defaults": {
-    "host": "localhost",
+    "host": "127.0.0.1",
     "port": 54328,
     "store_dir": ".pwos-domain-store",
     "views": [

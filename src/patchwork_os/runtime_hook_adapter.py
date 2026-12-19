@@ -707,15 +707,16 @@ def normalize_posix_target_root(root: str) -> str:
     if (not isinstance(root, str) or not root.startswith("/") or root.startswith("//")
             or any(c in root for c in "\\\x00\n\r")):
         raise ValueError("POSIX_TARGET_ROOT_INVALID")
-    return posixpath.normpath(root)
+    normalized = posixpath.normpath(root)
+    if normalized == "/":
+        raise ValueError("POSIX_TARGET_ROOT_INVALID")
+    return normalized
 
 
 def posix_interpreter(value: str) -> str:
     """An override names one executable, either absolute or found on PATH."""
     if isinstance(value, str) and value.startswith("/"):
-        executable = normalize_posix_target_root(value)
-        if executable != "/":
-            return executable
+        return normalize_posix_target_root(value)
     elif isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.+-]*", value):
         return value
     raise ValueError("POSIX_INTERPRETER_INVALID")

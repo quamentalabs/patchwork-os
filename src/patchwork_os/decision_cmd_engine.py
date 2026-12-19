@@ -56,7 +56,7 @@ import re
 import sys
 import tempfile
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
 
@@ -223,6 +223,18 @@ def _utc(moment: datetime) -> str:
     return moment.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def _delta_totals(changes: Sequence[Decimal]) -> tuple[Decimal, Decimal, Decimal]:
+    """Return the signed change, gross movement and one-way turnover."""
+    # Keep every decimal place plus room for carries, even just above the band.
+    with localcontext() as ctx:
+        high = max((d.adjusted() for d in changes), default=0)
+        low = min((d.as_tuple().exponent for d in changes), default=0)
+        ctx.prec = max(ctx.prec, high - low + 1 + len(str(len(changes))))
+        increases = sum((d for d in changes if d > 0), Decimal(0))
+        decreases = sum((-d for d in changes if d < 0), Decimal(0))
+        return increases - decreases, increases + decreases, max(increases, decreases)
+
+
 def evaluate_pre_step_delta(cfg: Mapping[str, Any], prior_plan: Mapping[str, Any],
                             proposed_deltas: Any, hard_stop_reasons: Sequence[str], *,
                             observed_utc: Any, window_utc: Any) -> Dict[str, Any]:
@@ -245,10 +257,10 @@ def evaluate_pre_step_delta(cfg: Mapping[str, Any], prior_plan: Mapping[str, Any
     elif not isinstance(proposed_deltas, (list, tuple)):
         proposed_deltas = [proposed_deltas]
     changes = [_d(v.get("delta_pct") if isinstance(v, Mapping) else v, "delta_pct") for v in proposed_deltas]
-    aggregate = sum(changes, Decimal(0))
+    aggregate, gross, turnover = _delta_totals(changes)
     if hard_stop_reasons:
         verdict = "HOLD_OR_REVISE"
-    elif abs(aggregate) <= band:
+    elif turnover <= band:
         verdict = "AUTO_APPLY_WITHIN_BAND"
     else:
         verdict = "OPERATOR_CHOICE_REQUIRED"
@@ -258,6 +270,7 @@ def evaluate_pre_step_delta(cfg: Mapping[str, Any], prior_plan: Mapping[str, Any
         "bundle_id": bundle.get("bundle_id"), "proposal_sha256": bundle.get("proposal_sha256"),
         "revision": bundle.get("revision"), "observed_utc": _utc(observed), "window_utc": _utc(window),
         "deltas_pct": changes, "aggregate_delta_pct": aggregate, "hard_stop_reasons": list(hard_stop_reasons),
+        "net_delta": aggregate.copy_abs(), "gross_abs_delta": gross, "turnover_delta": turnover,
         "incremental_auto_apply_delta_pct": band.normalize(), "operator_choice_timeout_minutes": timeout,
         "verdict": verdict, "auto_apply_authorized": verdict == "AUTO_APPLY_WITHIN_BAND",
         "requires_operator_choice": choice,
@@ -281,6 +294,40 @@ def highest_roi_option(options: Sequence[Mapping[str, Any]], baseline: str) -> s
     return min(eligible, key=rank)["option_id"]
 
 
+def _require_clearance(evidence: str, actor: str) -> None:
+    if not all(isinstance(value, str) and value.strip() for value in (evidence, actor)):
+        raise DecisionError("HARD_STOP_CLEARANCE_INVALID")
+
+
+def _delta_window(rows: Iterable[Dict[str, Any]], proposal: Mapping[str, Any], window_utc: str
+                  ) -> tuple[Optional[Dict[str, Any]], Optional[str], Optional[str]]:
+    """Replay one window in append order. A clearance never replaces an observation."""
+    latest = held_at_latest = pending = None
+    for row in rows:
+        if (row.get("bundle_id") != proposal["bundle_id"] or row.get("proposal_sha256") != proposal["proposal_sha256"]
+                or row.get("window_utc") != window_utc):
+            continue
+        if row.get("kind") == "pre_step_delta":
+            latest = row
+            held_at_latest = pending
+            if row.get("hard_stop_reasons"):
+                pending = row["sha256"]
+        elif row.get("kind") == "hard_stop_clearance":
+            _require_clearance(row.get("clearance_evidence"), row.get("actor"))
+            if pending is None or row.get("stop_sha256") != pending:
+                raise DecisionError("HARD_STOP_CLEARANCE_INVALID")
+            pending = None
+    return latest, held_at_latest, pending
+
+
+def _apply_pending_stop(delta: Dict[str, Any], pending: Optional[str]) -> Dict[str, Any]:
+    """Keep the observed reasons distinct from a hold inherited from an earlier row."""
+    if pending is None or delta["hard_stop_reasons"]:
+        return delta
+    return {**delta, "held_by_sha256": pending, "verdict": "HOLD_OR_REVISE",
+            "auto_apply_authorized": False, "requires_operator_choice": False, "choice_deadline_utc": None}
+
+
 def resolve_choice_at_deadline(store: Optional[DecisionLedger], bundle_id: str, window_utc: Any,
                                delta_record: Optional[Mapping[str, Any]], cfg: Mapping[str, Any], *,
                                now_utc: Any) -> Dict[str, Any]:
@@ -299,17 +346,18 @@ def resolve_choice_at_deadline(store: Optional[DecisionLedger], bundle_id: str, 
     max_age = _d(cfg["receipt_gate"]["max_age_minutes"], "max_age_minutes")
     if _d((now - observed).total_seconds(), "age") > max_age * 60:
         raise DecisionError("DELTA_STALE")
-    if cfg["require_pre_step_delta"]:
-        rows = store._rows(store.deltas)
-        latest = next((r for r in reversed(rows) if r.get("kind") == "pre_step_delta"
-                       and r.get("bundle_id") == bundle_id and r.get("window_utc") == _utc(window)), None)
-        if latest is None or canonical_bytes(latest) != canonical_bytes(jsonable(delta_record)):
-            raise DecisionError("DELTA_LEDGER_MISMATCH")
     proposal = store._latest_proposal(bundle_id)
+    latest, held_at_latest, pending = _delta_window(store._rows(store.deltas), proposal, _utc(window))
+    is_latest = latest is not None and canonical_bytes(latest) == canonical_bytes(jsonable(delta_record))
+    if cfg["require_pre_step_delta"] and not is_latest:
+        raise DecisionError("DELTA_LEDGER_MISMATCH")
     expected = evaluate_pre_step_delta(cfg, proposal, delta_record.get("deltas_pct"),
                                        delta_record.get("hard_stop_reasons"), observed_utc=observed, window_utc=window)
-    if canonical_bytes(_strip_chain(delta_record)) != canonical_bytes(expected):
+    # Validate the immutable observation as recorded, then apply the current hold.
+    recorded = _apply_pending_stop(expected, held_at_latest) if is_latest else expected
+    if canonical_bytes(_strip_chain(delta_record)) != canonical_bytes(recorded):
         raise DecisionError("DELTA_LEDGER_MISMATCH")
+    expected = _apply_pending_stop(expected, pending)
     result = {"authority": PLAN_ONLY, "bundle_id": bundle_id, "status": expected["verdict"],
               "option_id": None, "auto_apply_authorized": expected["auto_apply_authorized"]}
     history = [r for r in store._rows(store.decisions) if r.get("bundle_id") == bundle_id]
@@ -1188,20 +1236,41 @@ class DecisionLedger:
             raise DecisionError("DELTA_LEDGER_MISMATCH")
         record = jsonable(delta)
         observed = _ts(record.get("observed_utc"), "observed_utc")
+        record["window_utc"] = _utc(_ts(record.get("window_utc"), "window_utc"))
 
         def existing(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-            latest = next((r for r in reversed(rows) if r.get("bundle_id") == record["bundle_id"]
-                           and r.get("window_utc") == record["window_utc"]), None)
+            latest, held_at_latest, pending = _delta_window(rows, proposal, record["window_utc"])
             if latest is not None:
-                if _strip_chain(latest) == record:
+                if _strip_chain(latest) == _apply_pending_stop(record, held_at_latest):
                     return latest
                 last_time = _ts(latest["observed_utc"], "observed_utc")
                 if observed < last_time or (observed == last_time and not record.get("hard_stop_reasons")):
                     raise DecisionError("DELTA_STALE")
+            record.update(_apply_pending_stop(record, pending))
             return None
 
         self._rows(self.deltas)
         return self.deltas.append(record, existing=existing)
+
+    def record_hard_stop_clearance(self, bundle_id: str, proposal_sha256: str, window_utc: Any,
+                                   clearance_evidence: str, actor: str) -> Dict[str, Any]:
+        """Clear this window's pending stop with evidence bound to its ledger digest."""
+        _require_clearance(clearance_evidence, actor)
+        proposal = self._latest_proposal(bundle_id)
+        if proposal_sha256 != proposal["proposal_sha256"]:
+            raise DecisionError("PROPOSAL_CHANGED")
+        window = _utc(_ts(window_utc, "window_utc"))
+
+        def record(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+            _, _, pending = _delta_window(rows, proposal, window)
+            if pending is None:
+                raise DecisionError("HARD_STOP_NOT_PENDING")
+            return {"kind": "hard_stop_clearance", "authority": PLAN_ONLY, "bundle_id": bundle_id,
+                    "proposal_sha256": proposal_sha256, "revision": proposal["revision"], "window_utc": window,
+                    "stop_sha256": pending, "clearance_evidence": clearance_evidence, "actor": actor}
+
+        self._rows(self.deltas)
+        return self.deltas.append(record)
 
     def select(self, selection: Mapping[str, Any], *, max_note_chars: int) -> Dict[str, Any]:
         proposal = self._latest_proposal(str(selection.get("bundle_id", "")))

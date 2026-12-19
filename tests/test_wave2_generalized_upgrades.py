@@ -59,6 +59,26 @@ def test_pre_step_band_and_hard_stops(pct, stops, verdict):
         assert row["choice_deadline_utc"] == DEADLINE
 
 
+@pytest.mark.parametrize("changes,signed,gross,turnover,within", [
+    ([30, -30], 0, 60, 30, False),
+    ({"A": 90, "B": -90}, 0, 180, 90, False),
+    ([14, 14, -14, -14], 0, 56, 28, False),
+    ([10], 10, 10, 10, True),
+    ([15, -15], 0, 30, 15, True),
+    (["-8.1", "-7", "14.9"], "-0.2", 30, "15.1", False),
+    ([15, "1e-28", -15], "1e-28", "30.0000000000000000000000000001", "15.0000000000000000000000000001", False),
+])
+def test_pre_step_band_uses_one_way_turnover(changes, signed, gross, turnover, within):
+    row = engine.evaluate_pre_step_delta(_decision(), {}, changes, [], observed_utc=OBSERVED, window_utc=WINDOW)
+    assert row["verdict"] == ("AUTO_APPLY_WITHIN_BAND" if within else "OPERATOR_CHOICE_REQUIRED")
+    assert row["auto_apply_authorized"] is within
+    assert row["requires_operator_choice"] is not within
+    assert D(row["aggregate_delta_pct"]) == D(signed)
+    assert D(row["net_delta"]) == abs(D(signed))
+    assert D(row["gross_abs_delta"]) == D(gross)
+    assert D(row["turnover_delta"]) == D(turnover)
+
+
 @pytest.mark.parametrize("key,value", [
     ("incremental_auto_apply_delta_pct", 4.99), ("incremental_auto_apply_delta_pct", 30.01),
     ("operator_choice_timeout_minutes", 0), ("operator_choice_timeout_minutes", 11),
@@ -91,6 +111,91 @@ def proposal(tmp_path):
 def _resolve(proposal, row, now=DEADLINE):
     cfg, store, bundle = proposal
     return engine.resolve_choice_at_deadline(store, bundle["bundle_id"], WINDOW, row, cfg, now_utc=now)
+
+
+def test_execution_gate_rejects_offsetting_changes_before_deadline(proposal):
+    cfg, store, bundle = proposal
+    cfg["require_pre_step_delta"] = True
+    delta = engine.evaluate_pre_step_delta(cfg, bundle, [28, -28], [], observed_utc=OBSERVED, window_utc=WINDOW)
+    row = store.record_pre_step_delta(delta)
+    with pytest.raises(engine.DecisionError, match="OPERATOR_CHOICE_REQUIRED"):
+        engine.validate_execution_gate(cfg, bundle["bundle_id"], store=store, delta_record=row,
+                                       window_utc=WINDOW, now_utc=OBSERVED)
+    assert _resolve(proposal, row)["status"] == "TIMEOUT_FALLBACK_HIGHEST_ROI"
+
+
+@pytest.mark.parametrize("required", [True, False])
+@pytest.mark.parametrize("change", [2, 16])
+def test_hard_stop_survives_clean_observation_until_ledgered_clearance(proposal, required, change):
+    cfg, store, bundle = proposal
+    cfg["require_pre_step_delta"] = required
+    stop = store.record_pre_step_delta(_delta(cfg, bundle, 2, ["circuit_breaker"]))
+    clean = _delta(cfg, bundle, change, observed="2026-01-15T14:00:01Z")
+    saved = store.record_pre_step_delta(clean)
+    assert saved["verdict"] == "HOLD_OR_REVISE" and not saved["auto_apply_authorized"]
+    assert saved["hard_stop_reasons"] == [] and saved["held_by_sha256"] == stop["sha256"]
+    reopened = engine.DecisionLedger(store.dir)
+    row = saved if required else clean
+    result = _resolve((cfg, reopened, bundle), row)
+    assert result["status"] == "HOLD_OR_REVISE"
+    assert not result["auto_apply_authorized"] and result["option_id"] is None
+    with pytest.raises(engine.DecisionError, match="HOLD_OR_REVISE"):
+        engine.validate_execution_gate(cfg, bundle["bundle_id"], store=reopened, delta_record=row,
+                                       window_utc=WINDOW, now_utc=DEADLINE)
+
+    event = reopened.record_hard_stop_clearance(bundle["bundle_id"], bundle["proposal_sha256"], WINDOW,
+                                                clearance_evidence="review complete", actor="operator")
+    assert event["kind"] == "hard_stop_clearance" and event["authority"] == "plan_only"
+    assert event["stop_sha256"] == stop["sha256"] and event["prev_sha256"] == saved["sha256"]
+    assert event["clearance_evidence"] == "review complete" and event["actor"] == "operator"
+    assert store.deltas.rows(strict=True) == [stop, saved, event]
+    assert store.record_pre_step_delta(clean) == saved
+    result = engine.validate_execution_gate(cfg, bundle["bundle_id"], store=store, delta_record=row,
+                                            window_utc=WINDOW, now_utc=DEADLINE)
+    assert result["status"] == ("AUTO_APPLY_WITHIN_BAND" if change == 2 else "TIMEOUT_FALLBACK_HIGHEST_ROI")
+    store.record_pre_step_delta(_delta(cfg, bundle, 2, ["pause"], observed="2026-01-15T14:00:02Z"))
+    later = store.record_pre_step_delta(_delta(cfg, bundle, 2, observed="2026-01-15T14:00:03Z"))
+    assert _resolve(proposal, later)["status"] == "HOLD_OR_REVISE"
+
+
+def test_hard_stop_clearance_requires_evidence_actor_and_matching_window(proposal):
+    cfg, store, bundle = proposal
+    stop = store.record_pre_step_delta(_delta(cfg, bundle, 2, ["pause"]))
+    args = {"bundle_id": bundle["bundle_id"], "proposal_sha256": bundle["proposal_sha256"],
+            "window_utc": WINDOW, "clearance_evidence": "review complete", "actor": "operator"}
+    for bad in ({"proposal_sha256": "0" * 64}, {"window_utc": DEADLINE}, {"clearance_evidence": ""},
+                {"clearance_evidence": "  "}, {"clearance_evidence": None}, {"actor": " "}):
+        with pytest.raises(engine.DecisionError):
+            store.record_hard_stop_clearance(**{**args, **bad})
+    assert store.deltas.rows(strict=True) == [stop]
+    assert _resolve(proposal, _delta(cfg, bundle, 2))["status"] == "HOLD_OR_REVISE"
+
+
+def test_hard_stop_clearance_cannot_be_replayed_for_a_later_stop(proposal):
+    cfg, store, bundle = proposal
+    store.record_pre_step_delta(_delta(cfg, bundle, 2, ["pause"]))
+    event = store.record_hard_stop_clearance(bundle["bundle_id"], bundle["proposal_sha256"], WINDOW,
+                                             "review complete", "operator")
+    store.record_pre_step_delta(_delta(cfg, bundle, 2, ["pause"], observed="2026-01-15T14:00:01Z"))
+    store.deltas.append(engine._strip_chain(event))
+    with pytest.raises(engine.DecisionError, match="HARD_STOP_CLEARANCE_INVALID"):
+        _resolve(proposal, _delta(cfg, bundle, 2, observed="2026-01-15T14:00:02Z"))
+
+
+def test_hard_stop_is_scoped_to_proposal_and_window(proposal):
+    cfg, store, bundle = proposal
+    revised = engine.build_plan(_decision("decision_input.revision=2"))["bundle"]
+    store.propose(revised)
+    cfg["require_pre_step_delta"] = True
+    store.record_pre_step_delta(_delta(cfg, bundle, 2, ["pause"]))
+    clean = store.record_pre_step_delta(_delta(cfg, bundle, 2, observed="2026-01-15T14:00:01Z"))
+    other = engine.evaluate_pre_step_delta(cfg, bundle, [2], [], observed_utc=OBSERVED, window_utc=DEADLINE)
+    row = store.record_pre_step_delta(other)
+    assert engine.resolve_choice_at_deadline(store, bundle["bundle_id"], DEADLINE, row, cfg,
+                                             now_utc=OBSERVED)["auto_apply_authorized"]
+    new = store.record_pre_step_delta(_delta(cfg, revised, 2))
+    assert _resolve((cfg, store, revised), new)["auto_apply_authorized"]
+    assert _resolve(proposal, clean)["status"] == "HOLD_OR_REVISE"
 
 
 @pytest.mark.parametrize("observed,now,code", [
@@ -267,6 +372,12 @@ def test_entire_packaged_tree_is_identical(tree):
         return {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
     expected = contents(ROOT / tree)
     assert expected and contents(ROOT / "src" / "patchwork_os" / "resources" / tree) == expected
+
+
+def test_domain_config_preserves_loopback_hosts():
+    cfg = domain.load_config()
+    assert set(cfg["allowed_hosts"]) == {"127.0.0.1", "localhost"}
+    assert cfg["defaults"]["host"] == "127.0.0.1"
 
 
 def test_wait_cursor_filters_and_cli_contract(tmp_path, capsys):
@@ -592,6 +703,12 @@ def test_mirror_rejects_obstructed_target_before_writing(tmp_path, file_at):
     with pytest.raises(ConfigRefusal, match="MIRROR_TARGET_INVALID"):
         rm.mirror_sync(cfg, execute=True)
     assert not (tmp_path / "packed").exists() and path.read_bytes() == b"local"
+
+
+@pytest.mark.parametrize("root", ["/", "/srv/..", "/target/../."])
+def test_posix_target_refuses_normalized_filesystem_root(root):
+    with pytest.raises(ValueError, match="POSIX_TARGET_ROOT_INVALID"):
+        hooks.normalize_posix_target_root(root)
 
 
 def test_posix_root_normalizes_without_replacing_legacy_interpreter():
