@@ -7,7 +7,11 @@ license: Apache-2.0
 
 # Patchwork-OS Canonical Skill Skeleton Procedures (skills/pwos-*)
 
-This directory contains 40 core generalized, host-agnostic, runtime-agnostic Markdown skeleton procedures (SKILL.md) under the default pwos-* namespace (which can be dynamically re-prefixed to `<custom-prefix>-*` or unprefixed during [pwos-setup](pwos-setup/SKILL.md)). Each procedure governs agnostic initialization/rebranding, epistemic inquiry, requirement extraction, starter-boost-kit persona setup, adversarial design smelting, root-cause debugging, empirical TDD/STDD build order, MPT:N orchestration, compliance-aware inter-runtime dispatch, session continuity, progressive MCP-to-CLI bridging, browser VLA verification, instruction-budget harness auditing, and 4-stage FRR reverse engineering. The directory also holds 12 optional explicit-invocation procedures ([pwos-ambition](pwos-ambition/SKILL.md), [pwos-cockpit-cmd](pwos-cockpit-cmd/SKILL.md), [pwos-domain-cmd](pwos-domain-cmd/SKILL.md), [pwos-artifact-render](pwos-artifact-render/SKILL.md), [pwos-deploy-v3](pwos-deploy-v3/SKILL.md), [pwos-hybrid-vla](pwos-hybrid-vla/SKILL.md), [pwos-decision-cmd](pwos-decision-cmd/SKILL.md), [pwos-machine-sync](pwos-machine-sync/SKILL.md), [pwos-code-graph](pwos-code-graph/SKILL.md), [pwos-self-evolution](pwos-self-evolution/SKILL.md), [pwos-correct](pwos-correct/SKILL.md), and [pwos-feature-factory](pwos-feature-factory/SKILL.md)); they are not part of the 40 core set, of setup or of any automatic pipeline.
+This catalog contains 40 core procedures and 14 optional procedures.
+The optional procedures run only on explicit invocation. Use
+[pwos-setup](pwos-setup/SKILL.md) to configure the default `pwos-*`
+namespace, choose a custom prefix or use unprefixed names.
+The table lists each canonical name, short alias and source file.
 
 | Canonical Skill ID | Short Alias | Tier | Category | Canonical Skeleton Procedure |
 | :--- | :--- | :--- | :--- | :--- |
@@ -63,6 +67,8 @@ This directory contains 40 core generalized, host-agnostic, runtime-agnostic Mar
 | pwos-self-evolution | self-evolution | tier-2-methodology-shim | learning-and-retirement | [pwos-self-evolution/SKILL.md](pwos-self-evolution/SKILL.md) |
 | pwos-correct | correct | tier-2-methodology-shim | governance-and-verification | [pwos-correct/SKILL.md](pwos-correct/SKILL.md) |
 | pwos-feature-factory | feature-factory | tier-2-methodology-shim | skills-and-packages | [pwos-feature-factory/SKILL.md](pwos-feature-factory/SKILL.md) |
+| pwos-cmd | cmd | optional | local-console | [pwos-cmd/SKILL.md](pwos-cmd/SKILL.md) |
+| pwos-class-flow | class-flow | optional | development | [pwos-class-flow/SKILL.md](pwos-class-flow/SKILL.md) |
 
 ## Portable Infrastructure Profile
 

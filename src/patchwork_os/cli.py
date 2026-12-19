@@ -21,6 +21,7 @@ DELEGATED_COMMANDS = {
     'self-evolution': 'self_evolution_loop',
     'zero-hardcoding-lint': 'zero_hardcoding_lint',
     'resource-mirror': 'resource_mirror',
+    'cmd': 'pwos_cmd',
 }
 
 

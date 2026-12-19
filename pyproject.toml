@@ -9,7 +9,8 @@ description = "Local Python workflow and contract evaluation library with reposi
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
-dependencies = ["pywinpty>=3.1.2; sys_platform == 'win32'"]
+dependencies = []
+
 authors = [
   { name = "quamentalabs" }
 ]
@@ -20,6 +21,9 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
 ]
+
+[project.optional-dependencies]
+windows-terminal = ["pywinpty>=3.1.2; sys_platform == 'win32'"]
 
 [project.scripts]
 pwos = "patchwork_os.cli:main"

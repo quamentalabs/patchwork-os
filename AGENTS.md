@@ -8,7 +8,7 @@ This file is the canonical project-scope instruction hub for all supported CLI r
 2. **Root-cause resolution**: Fix structural defects at their single source of truth instead of layering surface workarounds.
 3. **Clean-room hygiene**: Keep tracked `.claude/settings.json` empty (`{}\n`, 3 bytes); place opt-in local overrides in `.claude/settings.local.json` (see `.claude/settings.example.json`). Preserve Apache-2.0 `LICENSE`, `NOTICE`, and `THIRD_PARTY_NOTICES.md`.
 4. **Plain Markdown knowledge hub**: Use standard POSIX relative links inside `knowledge/` (`index.md`, `raw/`, `wiki/`, `rules/`) with zero proprietary wiki extensions. Keep Mermaid diagrams vertical (`flowchart TD`) and `<= 79` columns per line.
-5. **Skill catalog**: 40 core skeleton procedures plus 12 optional explicit-invocation procedures live under [skills/INDEX.md](skills/INDEX.md). `pwos-evidence-gates` is the canonical evidence-gate procedure (no legacy compatibility alias).
+5. **Skill catalog**: 40 core skeleton procedures plus 14 optional explicit-invocation procedures live under [skills/INDEX.md](skills/INDEX.md). `pwos-evidence-gates` is the canonical evidence-gate procedure (no legacy compatibility alias).
 6. **Zero telemetry & explicit execution**: `pwos ambition` is opt-in and performs zero network calls, zero workspace mutation, and zero model execution.
 
 ## Architecture & Verification Pointers

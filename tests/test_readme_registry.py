@@ -59,6 +59,7 @@ def _contract_cases(tmp_path: Path) -> list[tuple[str, list[str], list[str]]]:
         "self-evolution": ([f"state_dir={json.dumps((tmp_path / 'evo').as_posix())}"], ["report"]),
         "zero-hardcoding-lint": ([f"repo_root={REPO_ROOT.as_posix()}"], ["hardcode"]),
         "resource-mirror": ([f"repo_root={REPO_ROOT.as_posix()}"], ["check"]),
+        "cmd": ([], ["doctor"]),
     }
     assert set(sets) == set(cli.DELEGATED_COMMANDS)
     return [(name, ["--config-json", str(REPO_ROOT / rows[name])] + [a for s in sets[name][0] for a in ("--set", s)],
@@ -101,7 +102,7 @@ def test_cockpit_skill_launcher_commands_run_as_written() -> None:
     assert unbound.returncode == 2 and json.loads(unbound.stdout)["code"] == "EXECUTION_NOT_BOUND_IN_SKELETON"
 
 
-@pytest.mark.parametrize("skill", ["pwos-machine-sync", "pwos-decision-cmd", "pwos-self-evolution", "pwos-cockpit-cmd"])
+@pytest.mark.parametrize("skill", ["pwos-machine-sync", "pwos-decision-cmd", "pwos-self-evolution", "pwos-cockpit-cmd", "pwos-cmd", "pwos-class-flow"])
 def test_edited_skills_are_mirrored_byte_for_byte(skill: str) -> None:
     rel = f"skills/{skill}/SKILL.md"
     assert (REPO_ROOT / rel).read_bytes() == (REPO_ROOT / "src/patchwork_os/resources" / rel).read_bytes()

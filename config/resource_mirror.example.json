@@ -12,8 +12,8 @@
   "skills_root": "skills",
   "runtime_skill_mirrors": {},
   "roots": ["skills", "docs", "knowledge", "templates"],
-  "files": ["config/domain_cmd.example.json"],
-  "required": ["skills", "docs", "knowledge", "templates", "config/domain_cmd.example.json"],
+  "files": ["config/domain_cmd.example.json", "config/pwos_cmd.example.json"],
+  "required": ["skills", "docs", "knowledge", "templates", "config/domain_cmd.example.json", "config/pwos_cmd.example.json"],
   "optional": [],
   "ignore_names": ["__pycache__", ".DS_Store"],
   "execute": false

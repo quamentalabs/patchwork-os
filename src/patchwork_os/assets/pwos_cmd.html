@@ -1,0 +1,106 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workspace console | Patchwork OS</title>
+  <link rel="stylesheet" href="/assets/pwos_cmd.css">
+  <script src="/assets/pwos_cmd.js" defer></script>
+</head>
+<body>
+  <header>
+    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+      <path fill="currentColor" d="M1 1h14v14H1zm16 16h14v14H17z"/>
+      <path fill="#28bd96" d="M17 1h7a7 7 0 0 1 0 14h-7zM1 17h14v14H8a7 7 0 0 1-7-7z"/>
+    </svg>
+    <strong>Patchwork OS</strong>
+    <span class="subtitle">Workspace console</span>
+    <span id="version" class="mono"></span>
+    <button id="flow" aria-controls="telemetry" disabled>Flow details</button>
+  </header>
+
+  <main id="gate">
+    <div>
+      <div class="overline">Local workspace</div>
+      <h1>Connect to the console</h1>
+      <p>Open the knowledge map and manage local terminal panes. Each pane starts in read-only mode.</p>
+      <label for="token">Access token</label>
+      <input id="token" type="password" autocomplete="off" spellcheck="false" aria-describedby="hint">
+      <small id="hint">Use the token from the private state file or server terminal.</small>
+      <button id="unlock" class="primary">Connect &rarr;</button>
+      <div id="notice" role="alert"></div>
+    </div>
+  </main>
+
+  <main id="cockpit" hidden>
+    <section id="knowledge-map" aria-labelledby="map-title">
+      <div class="title">
+        <h2 id="map-title">Knowledge map</h2>
+        <span id="counts" class="mono"></span>
+        <button id="refresh">Refresh</button>
+      </div>
+      <div class="filters">
+        <button data-kind="markdown" aria-pressed="true">Markdown</button>
+        <button data-kind="code" aria-pressed="true">Code</button>
+        <button data-kind="component" aria-pressed="true">Components</button>
+        <button data-kind="lineage" aria-pressed="true">Lineage</button>
+        <label id="symbols-toggle" hidden><input type="checkbox" id="symbols">All symbols</label>
+      </div>
+      <div id="scene">
+        <svg id="map" role="group" aria-label="Graph of workspace nodes. Drag to pan or use the search list to inspect."></svg>
+        <div id="finder">
+          <input type="search" id="search" placeholder="Find a node" autocomplete="off"
+                 aria-label="Find a node" aria-controls="results">
+          <div id="results" hidden></div>
+        </div>
+        <div id="camera">
+          <button id="out" aria-label="Zoom out">&minus;</button>
+          <button id="in" aria-label="Zoom in">+</button>
+          <button id="reset">Reset</button>
+        </div>
+        <span id="map-state" role="status"></span>
+      </div>
+      <div id="node-inspector" aria-live="polite">Select a node to inspect it.</div>
+    </section>
+
+    <section id="terminal" aria-labelledby="term-title">
+      <div class="title">
+        <h2 id="term-title">Terminal</h2>
+        <select id="profile" aria-label="Launch profile" hidden></select>
+        <button class="primary" id="launch">+ Launch echo-worker</button>
+      </div>
+      <div id="tabs" role="group" aria-label="Terminal panes"></div>
+      <div id="tools">
+        <span id="mode" class="overline">Read-only</span>
+        <button id="control" data-control-toggle aria-pressed="false" disabled>Take control</button>
+        <button id="close" disabled>Close pane</button>
+      </div>
+      <div id="display">
+        <div id="empty">
+          <strong>No open pane</strong>
+          <p>Launch echo-worker to try a local process that echoes each line you send.</p>
+        </div>
+        <pre id="vendor" role="log" aria-live="polite" tabindex="0" hidden></pre>
+        <pre id="output" data-terminal-engine="zero-cdn-ansi" role="log" aria-live="polite" tabindex="0" hidden></pre>
+        <span id="cell" aria-hidden="true">M</span>
+      </div>
+      <div id="send-line">
+        <label for="line">&gt;</label>
+        <input id="line" placeholder="Take control to send a line" aria-label="Terminal input"
+               autocomplete="off" autocapitalize="off" spellcheck="false" disabled>
+        <button id="send" disabled>Send</button>
+      </div>
+      <div id="term-status">
+        <span id="term-message" role="status"></span>
+        <span id="renderer" class="mono">Text</span>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="telemetry" aria-labelledby="flow-title">
+    <div class="title"><h2 id="flow-title">Flow details</h2><button id="dismiss">Done</button></div>
+    <div id="report"></div>
+  </dialog>
+</body>
+</html>

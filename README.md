@@ -6,7 +6,7 @@
 
 ## Quickstart: install and run a local process
 
-Python 3.11 or newer and Git are required. After receiving repository access, clone and install into a virtual environment outside the checkout. Installation resolves the declared dependencies, including `pywinpty` on Windows. No vendor AI CLI or account is needed for this example.
+Python 3.11 or newer and Git are required. After receiving repository access, clone and install into a virtual environment outside the checkout. The default installation uses the standard library. For the legacy Windows PTY only, install the `windows-terminal` extra. No vendor AI CLI or account is needed for this example.
 
 Windows (PowerShell):
 
@@ -109,7 +109,7 @@ ITAR status, company authorization, upstream license clearance, complete isolati
 
 ## Bounded ambition brief (optional, explicit invocation)
 
-The skill catalog ships **40 core** skeleton procedures plus **5 optional** explicit-invocation procedures (`pwos-ambition`, `pwos-cockpit-cmd`, `pwos-domain-cmd`, `pwos-artifact-render`, and `pwos-deploy-v3`).
+The [skill catalog](skills/INDEX.md) ships **40 core** skeleton procedures plus **14 optional** explicit-invocation procedures.
 
 `pwos ambition` turns a task file you wrote into one reviewable JSON brief. It is opt-in: no other command invokes it, and it adds no hook, background process or permission. It reads only the files the task declares, prints one line of JSON to stdout and exits. It creates no workspace and does not construct or launch any runtime backend.
 
@@ -177,7 +177,7 @@ The project is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE)), wit
 
 ## Skeleton Subsystems (`config-json < input-json < --set`)
 
-Nine pure-stdlib subsystems share one configuration contract
+Ten pure-stdlib subsystems share one configuration contract
 (`patchwork_os.config_loader.resolve_locked_config`): an example config under
 `config/`, an optional input-json overlay, and repeatable `--set dotted.key=value`
 overrides. Every one of them requires `--config-json`, refuses an unknown top-level
@@ -199,6 +199,17 @@ side effects default to dry-run, and exit codes are 0 (ok), 1 (findings or drift
 | `pwos self-evolution` | `self_evolution_loop.py` | `config/self_evolution_loop.example.json` | `tests/test_self_evolution_loop.py` | RuntimeAcceptance / LearningAcceptance / FRR evidence verifier with bound receipts |
 | `pwos zero-hardcoding-lint` | `zero_hardcoding_lint.py` | `config/zero_hardcoding_lint.example.json` | `tests/test_zero_hardcoding_lint.py` | Anti-hardcoding, single-resolver and runtime-prefixed hook sprawl lint with scope completeness |
 | `pwos resource-mirror` | `resource_mirror.py` | `config/resource_mirror.example.json` | `tests/test_resource_mirror.py` | Byte-parity check and sync of the packaged `resources/` mirror with required-scope checks |
+| `pwos cmd` | `pwos_cmd.py` | `config/pwos_cmd.example.json` | `tests/test_pwos_cmd_server.py` | Loopback knowledge map, live object lineage and read-only echo panes |
+
+### Local command console
+
+From the checkout, try a disposable end-to-end run with
+`pwos cmd --config-json config/pwos_cmd.example.json smoke`.
+Follow the [bring-up guide](docs/bringup/pwos-cmd-bringup.md) to run the
+browser console. The [class flow guide](docs/architecture/python-class-flow-engine.md)
+and [four examples](examples/class_flow/) show how to build another service
+with the same components. The optional [console](skills/pwos-cmd/SKILL.md)
+and [engine](skills/pwos-class-flow/SKILL.md) procedures describe both workflows.
 
 The shared append-only ledger lives in `hash_chain_ledger.py`. The method card that
 ties these together is [docs/architecture/frontier-methods-m1-m11.md](docs/architecture/frontier-methods-m1-m11.md),
@@ -208,7 +219,11 @@ runtime acceptance on any particular host.
 
 ## Generalized Skill Skeleton Procedures (`skills/pwos-*`)
 
-The repository contains 40 core Markdown procedure skeletons plus 12 optional explicit-invocation procedures under the `pwos-*` namespace. [`skills/INDEX.md`](skills/INDEX.md) is the canonical complete inventory; `patchwork_os.skills_registry.resolve_skill_id` resolves aliases. The package declares copies under `patchwork_os/resources/skills/`; the quickstart reads their packaged index. These resources are not registered automatically as vendor-native skills. Procedure descriptions are design/runbook instructions, not proof that a launcher, hook or integration is implemented. Selected existing pointers are retained below; use the index for all 52:
+The [index](skills/INDEX.md) lists all 54 procedures under the `pwos-*`
+namespace. Use `patchwork_os.skills_registry.resolve_skill_id` to resolve
+short aliases. The quickstart reads the packaged index under
+`patchwork_os/resources/skills/`. These runbooks require explicit setup
+for vendor integration. Verify any referenced hooks and launchers separately.
 
 - [`skills/pwos-terminal-messaging/SKILL.md`](skills/pwos-terminal-messaging/SKILL.md) - Route by observed terminal backend, type a pointer line once, accept only the recipient's own acknowledgement
 - [`skills/pwos-grilling/SKILL.md`](skills/pwos-grilling/SKILL.md) - Relentless one-question-at-a-time decision-tree interview
