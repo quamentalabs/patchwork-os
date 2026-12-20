@@ -48,6 +48,7 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import struct
 import subprocess
 import sys
@@ -707,10 +708,21 @@ def _read_marker(dest: Path, wt_cfg: Mapping[str, Any]) -> Any:
         return "unparsable"
 
 
+def _rmtree_readonly_safe(path: Path) -> None:
+    def _clear_ro_and_retry(func: Any, target: str, _exc: Any) -> None:
+        os.chmod(target, stat.S_IWRITE | stat.S_IREAD)
+        func(target)
+
+    try:
+        shutil.rmtree(path, onexc=_clear_ro_and_retry)
+    except TypeError:
+        shutil.rmtree(path, onerror=_clear_ro_and_retry)
+
+
 def reclaim_worktree(request: Mapping[str, Any], wt_cfg: Mapping[str, Any], *,
                      inventory_provider: Callable[[], Any],
                      git_probe: Optional[Callable[[Path], Dict[str, Any]]] = None,
-                     remover: Callable[[Path], None] = shutil.rmtree) -> Dict[str, Any]:
+                     remover: Callable[[Path], None] = _rmtree_readonly_safe) -> Dict[str, Any]:
     """Executor: observe, decide, re-check the pane inventory right before removal, then prune."""
     probe = git_probe or (lambda d: run_git_probe(d, wt_cfg))
 
