@@ -69,6 +69,8 @@ OPTIONAL_SKILLS: tuple[str, ...] = (
     "pwos-feature-factory",
     "pwos-cmd",
     "pwos-class-flow",
+    "pwos-isolated-seat-deploy",
+    "pwos-learn",
 )
 
 REGISTERED_SKILLS: tuple[str, ...] = REQUIRED_CORE_SKILLS + OPTIONAL_SKILLS

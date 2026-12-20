@@ -1,0 +1,225 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-artifact-viz-taxonomy",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "security_locked_keys",
+    "contrast_floors",
+    "default_bilingual_language",
+    "require_native_svg_exact_contract"
+  ],
+  "default_bilingual_language": "en",
+  "supported_bilingual_languages": [
+    "en",
+    "ko"
+  ],
+  "require_native_svg_exact_contract": true,
+  "contrast_floors": {
+    "svg_structural_stroke_min_hex": "#4A4A4A",
+    "svg_container_border_hex": "#2E2E2E",
+    "code_block_border_min_hex": "#3E3E3E",
+    "emphasized_dashed_callout_hex": "#D4D4D4",
+    "forbid_var_line_in_svg": true
+  },
+  "families": [
+    {
+      "family_id": "quantitative_charts",
+      "title": "Quantitative Charts, Curves & Bridges",
+      "categories": [
+        {
+          "id": "bar_or_column_chart",
+          "name": "Bar / Grouped / Stacked / Diverging Chart",
+          "html_pattern": "Native SVG <rect> bars with tabular-nums labels",
+          "markdown_parity": "Aligned numeric table with ratio column"
+        },
+        {
+          "id": "pie_or_donut_chart",
+          "name": "Pie / Donut / Composition Ring",
+          "html_pattern": "Native SVG stroke-dasharray rings with center KPI",
+          "markdown_parity": "Percentage share table summing to 100.0%"
+        },
+        {
+          "id": "radar_or_hex_chart",
+          "name": "Radar / Spider / 6-Axis Hexagonal Overlay",
+          "html_pattern": "Native SVG <polygon> concentric rings (>= #4A4A4A)",
+          "markdown_parity": "Multi-axis score matrix"
+        },
+        {
+          "id": "line_or_area_or_scatter_svg",
+          "name": "Line / Area / Scatter / Break-Even Curve",
+          "html_pattern": "Native SVG <polyline>/<path> curves with crossings",
+          "markdown_parity": "Series sample table with crossover coordinates"
+        },
+        {
+          "id": "waterfall_or_bridge_chart",
+          "name": "Waterfall / Cost-Delta Bridge Chart",
+          "html_pattern": "Native SVG cumulative delta bars from gross to net",
+          "markdown_parity": "Stepwise Gross -> Delta -> Net table"
+        },
+        {
+          "id": "sankey_or_chord_or_treemap",
+          "name": "Sankey / Chord / Treemap Flow",
+          "html_pattern": "Native SVG proportional ribbons or nested blocks",
+          "markdown_parity": "Source -> Target -> Weight ledger table"
+        },
+        {
+          "id": "canvas_chart",
+          "name": "High-Density 2D Canvas Plot",
+          "html_pattern": "Deterministic <canvas> plot with tabular fallback",
+          "markdown_parity": "Keyframe / extrema summary table"
+        },
+        {
+          "id": "external_chart_lib",
+          "name": "Opt-In Bundled Chart Library",
+          "html_pattern": "Explicitly allowlisted library only when SVG is insufficient",
+          "markdown_parity": "Underlying numeric dataset table"
+        }
+      ]
+    },
+    {
+      "family_id": "schedule_and_time",
+      "title": "Schedules, Gantt Lanes & Temporal Flows",
+      "categories": [
+        {
+          "id": "gantt_or_timeline",
+          "name": "Gantt Chart / Wave Timeline / Schedule",
+          "html_pattern": "Native SVG horizontal time lanes and milestone pills",
+          "markdown_parity": "Chronological wave/stage table with gates"
+        }
+      ]
+    },
+    {
+      "family_id": "structure_and_flow",
+      "title": "Architecture, Logic/Data-Flow & 3D Geometry",
+      "categories": [
+        {
+          "id": "svg_diagram",
+          "name": "Native Vector Diagram Container (svg.diag)",
+          "html_pattern": "<svg class='diag' role='img' aria-label='...' viewBox='...'>",
+          "markdown_parity": "Structured node-edge adjacency list"
+        },
+        {
+          "id": "svg_data_exact",
+          "name": "Exact-Geometry Native Diagram",
+          "html_pattern": "svg.diag with data-exact-diagram='true' and unique data-diagram-id",
+          "markdown_parity": "Exact topology and boundary specification table"
+        },
+        {
+          "id": "flow_or_dag_or_state_chain",
+          "name": "Logic Flow / Data-Flow Pipeline / DAG / State Chain",
+          "html_pattern": "Native SVG directed boxes + arrowheads or numbered rail",
+          "markdown_parity": "Ordered Stage -> Gate -> Refusal -> Output list"
+        },
+        {
+          "id": "architecture_or_topology",
+          "name": "System Architecture / Multi-Host Topology",
+          "html_pattern": "Layered native SVG architecture or node-link graph",
+          "markdown_parity": "Component boundary & transport protocol matrix"
+        },
+        {
+          "id": "threejs_or_webgl_3d",
+          "name": "3D WebGL Viewport (opt-in)",
+          "html_pattern": "Interactive 3D scene with 2D summary fallback",
+          "markdown_parity": "Scene node / parameter table"
+        },
+        {
+          "id": "mermaid_block",
+          "name": "Live-Initialized Mermaid Graph (opt-in)",
+          "html_pattern": "pre.mermaid with bundled runtime and explicit initialize()",
+          "markdown_parity": "Adjacency list (never raw unrendered text)"
+        }
+      ]
+    },
+    {
+      "family_id": "matrices_and_tables",
+      "title": "Comparison Matrices & Interactive Data Tables",
+      "categories": [
+        {
+          "id": "heatmap_or_matrix_table",
+          "name": "Comparison Matrix / Capability Heatmap",
+          "html_pattern": ".tablewrap table with tabular-nums and semantic status pills",
+          "markdown_parity": "Exact GitHub-Flavored Markdown table"
+        },
+        {
+          "id": "filter_or_sort_table",
+          "name": "Filterable & Sortable Data Table",
+          "html_pattern": "Client-side select/search/checkbox filters + column sort",
+          "markdown_parity": "Complete default-sorted dataset table"
+        }
+      ]
+    },
+    {
+      "family_id": "interactive_and_bilingual",
+      "title": "Simulators, Bilingual Switching & Progressive Navigation",
+      "categories": [
+        {
+          "id": "interactive_simulator_or_calc",
+          "name": "Interactive Parameter Simulator / Calculator",
+          "html_pattern": "Sliders and numeric inputs with parity-checked JS model",
+          "markdown_parity": "Sensitivity matrix + explicit formulas"
+        },
+        {
+          "id": "bilingual_toggle",
+          "name": "Bilingual Toggle Control (<ENG / KOR>, default ENG)",
+          "html_pattern": "Header button switching data-lang='en'|'ko' with aria-pressed",
+          "markdown_parity": "English primary sections with parallel Korean mirror blocks"
+        },
+        {
+          "id": "tabs_navigation",
+          "name": "Sticky Pill Tab Navigation",
+          "html_pattern": "Sticky role='tablist' bar with keyboard & #hash navigation",
+          "markdown_parity": "H2 sections with table-of-contents anchors"
+        },
+        {
+          "id": "details_disclosure",
+          "name": "Progressive Disclosure Accordions",
+          "html_pattern": "Native <details>/<summary> for command receipts and proofs",
+          "markdown_parity": "Subsections or collapsible Markdown details blocks"
+        }
+      ]
+    },
+    {
+      "family_id": "learning_and_verification",
+      "title": "Rehearsal, Audio, Math & Stepper Controls",
+      "categories": [
+        {
+          "id": "flashcard_or_quiz_or_rehearsal",
+          "name": "Interactive Flashcards / Self-Check Cards",
+          "html_pattern": "Reveal/hide Q&A cards with mastery counter",
+          "markdown_parity": "Structured Q&A checklist"
+        },
+        {
+          "id": "audio_narration_player",
+          "name": "Opt-In Audio Narration Player (Off by Default)",
+          "html_pattern": "Explicit opt-in only; verified relative audio files",
+          "markdown_parity": "Verbatim transcript block"
+        },
+        {
+          "id": "math_formula_or_eq",
+          "name": "Structured Equations (.eq / MathML)",
+          "html_pattern": "Monospace dashed .eq box with units and definitions",
+          "markdown_parity": "Fenced formula block with variable legend"
+        },
+        {
+          "id": "checklist_or_stepper",
+          "name": "Interactive Verification Checklist / Stepper",
+          "html_pattern": "Ordered checklist with completion counter",
+          "markdown_parity": "Markdown task checklist (- [ ])"
+        }
+      ]
+    },
+    {
+      "family_id": "narrative_and_evidence",
+      "title": "Semantic Anchors, Callouts & Provenance Ledgers",
+      "categories": [
+        {
+          "id": "callout_or_badge",
+          "name": "Eyebrow Pills, Status Chips, KPI Cards & Callouts",
+          "html_pattern": "Hue-coded bordered .card/.kpi/.callout/.badge elements",
+          "markdown_parity": "Blockquote alerts and KPI summary tables"
+        }
+      ]
+    }
+  ]
+}

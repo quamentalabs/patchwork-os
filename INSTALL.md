@@ -161,3 +161,9 @@ print(json.dumps(resolve_adapter_capabilities(inventory), indent=2))
 ## 6. Next Step: Integrating Into an Existing Repository
 
 Follow the 7-stage non-destructive merge procedure in `docs/architecture/assimilation-protocol.md`.
+
+## 7. Universal Bilingual Guide & Isolated WSL Seat Deployment
+
+- Interactive OS-agnostic guide (`Windows` / `WSL2` / `macOS` / `Linux`, English default + `<ENG / KOR>` toggle): `docs/guides/patchwork-os-install-and-architecture-guide.html` (Markdown mirror: `docs/guides/patchwork-os-install-and-architecture-guide.md`).
+- Single- and multi-machine WSL zero-context sealed-kit seats (`cc`, `kiro`, `custom_cli`): `docs/architecture/isolated-seat-wsl-deploy.md` and `pwos isolated-seat --config-json config/isolated_seat.example.json contract`.
+- Cross-runtime mirror-parity learning persistence: `pwos learn --config-json config/learn_engine.example.json contract`.

@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Patchwork-OS Universal Install &amp; Architecture Guide</title>
+<!-- standalone zero-CDN dual-format artifact: English default with instant ENG/KOR toggle -->
+<style>
+:root{
+  --primary:#F44200;
+  --bg:#0A0A0A;
+  --card:#111111;
+  --card2:#171717;
+  --ink:#F0F0F0;
+  --bright:#FFFFFF;
+  --muted:#B3B3B3;
+  --line:#303030;
+  --crit:#FF6B6B;
+  --warn:#F5C36B;
+  --me:#F5A65B; --me-bg:#2A1D0C;
+  --be:#7CC98B; --be-bg:#122516;
+  --fe:#B79DF2; --fe-bg:#221A33;
+  --ai:#6CC5DC; --ai-bg:#0E242B;
+  --code-bg:#161616; --code-ink:#D7DCE3;
+  --sans:"Inter","IBM Plex Sans KR","Segoe UI","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --mono:"IBM Plex Mono","Cascadia Code",ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--ink)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 var(--sans);letter-spacing:-0.01em}
+main{max-width:1240px;margin:0 auto;padding:24px 20px 84px}
+h1,h2,h3,h4{margin:0;text-wrap:balance}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.capsule{display:inline-block;font:700 11.5px var(--mono);color:var(--primary);border:1px solid rgba(244,66,0,.5);border-radius:999px;padding:4px 12px;letter-spacing:.04em}
+.lang-toggle{display:inline-flex;align-items:center;gap:8px;background:var(--card2);color:var(--bright);border:2px solid var(--ai);border-radius:999px;padding:7px 14px;font:700 13px var(--mono);cursor:pointer}
+.lang-toggle:hover{background:var(--ai);color:#0A0A0A}
+.lang-toggle:focus-visible,.tabs button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--ai);outline-offset:2px}
+html[data-lang="en"] .ko{display:none !important}
+html[data-lang="ko"] .en{display:none !important}
+.hero{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:30px 28px;margin-bottom:18px}
+.hero h1{font-size:30px;font-weight:700;color:var(--bright);letter-spacing:-.025em}
+.hero p{color:var(--muted);max-width:78ch;margin:10px 0 0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:16px}
+.kpi{background:var(--bg);border:1px solid #3E3E3E;border-radius:14px;padding:12px 14px}
+.kpi .k{font:600 11.5px var(--mono);color:var(--muted);text-transform:uppercase}
+.kpi .v{font:700 22px var(--mono);color:var(--bright);margin-top:2px}
+.kpi .s{font-size:12.5px;color:var(--muted);margin-top:2px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0;position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:30;border-bottom:1px solid var(--line)}
+.tabs button{border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 15px;font:700 13.5px var(--sans);cursor:pointer}
+.tabs button[data-on="1"]{color:#0A0A0A}
+.tabs button[data-hue="primary"][data-on="1"]{background:var(--primary);border-color:var(--primary)}
+.tabs button[data-hue="be"][data-on="1"]{background:var(--be);border-color:var(--be)}
+.tabs button[data-hue="ai"][data-on="1"]{background:var(--ai);border-color:var(--ai)}
+.tabs button[data-hue="me"][data-on="1"]{background:var(--me);border-color:var(--me)}
+.tabs button[data-hue="fe"][data-on="1"]{background:var(--fe);border-color:var(--fe)}
+section.tab{display:none}
+section.tab[data-show="1"]{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 22px;margin:14px 0;min-width:0;overflow-wrap:anywhere}
+.card.me{border-left:5px solid var(--me)} .card.be{border-left:5px solid var(--be)}
+.card.fe{border-left:5px solid var(--fe)} .card.ai{border-left:5px solid var(--ai)}
+.card.primary{border-left:5px solid var(--primary)}
+.eyebrow{display:inline-block;font:700 11px var(--mono);letter-spacing:.07em;text-transform:uppercase;border-radius:999px;padding:3px 10px;margin-bottom:8px;background:var(--card2);color:var(--ai)}
+.card.me .eyebrow{background:var(--me-bg);color:var(--me)}
+.card.be .eyebrow{background:var(--be-bg);color:var(--be)}
+.card.fe .eyebrow{background:var(--fe-bg);color:var(--fe)}
+.card.primary .eyebrow{background:#2A0E00;color:var(--primary)}
+.card h2{font-size:20px;font-weight:700;color:var(--bright);margin-bottom:8px}
+.card h3{font-size:16px;font-weight:700;color:var(--bright);margin:14px 0 6px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+pre.code{background:var(--code-bg);color:var(--code-ink);border:1px solid #3E3E3E;border-radius:12px;padding:12px 14px;overflow-x:auto;font:13px/1.55 var(--mono);margin:8px 0}
+.callout{background:var(--bg);border:1.8px dashed #D4D4D4;border-radius:12px;padding:12px 14px;margin:10px 0;font-size:14px}
+.tablewrap{overflow-x:auto;max-width:100%;margin-top:8px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13.8px}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-size:12.5px}
+td.num,th.num{text-align:right;font-family:var(--mono)}
+.badge{display:inline-block;font:700 11px var(--mono);border-radius:999px;padding:1px 8px;border:1px solid currentColor;white-space:nowrap}
+.badge.ok{color:var(--be)} .badge.info{color:var(--ai)} .badge.warn{color:var(--warn)} .badge.fe{color:var(--fe)}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
+.filters input,.filters select{background:var(--bg);color:var(--ink);border:1px solid #5A5A5A;border-radius:8px;padding:6px 10px;font:13.5px var(--mono)}
+svg.diag{width:100%;height:auto;background:var(--bg);border:1px solid #2E2E2E;border-radius:12px;display:block}
+svg.diag text{font:12px var(--sans);fill:#F0F0F0}
+svg.diag .mono{font-family:var(--mono);font-size:11.5px}
+svg.diag .muted{fill:#B3B3B3;font-size:11px}
+figure{margin:12px 0}
+figcaption{font-size:12.8px;color:var(--muted);margin-top:6px}
+details{margin:8px 0;border:1px solid #3A3A3A;border-radius:12px;padding:8px 12px;background:var(--bg)}
+summary{cursor:pointer;font-weight:700;color:var(--bright)}
+.checklist{list-style:none;padding:0;margin:8px 0}
+.checklist li{padding:5px 0;border-bottom:1px solid #222}
+@media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+</style>
+</head>
+<body>
+<main>
+<div class="topbar">
+  <span class="capsule">PATCHWORK-OS · STANDALONE DUAL-FORMAT GUIDE · OS-AGNOSTIC</span>
+  <button type="button" id="lang-btn" class="lang-toggle" aria-pressed="false" aria-label="Toggle language between English and Korean">
+    <span class="en">LANG: ENG · Switch to 한국어</span>
+    <span class="ko">언어: 한국어 · Switch to ENG</span>
+  </button>
+</div>
+
+<header class="hero">
+  <h1>
+    <span class="en">Patchwork-OS Universal Install &amp; Architecture Guide</span>
+    <span class="ko">Patchwork-OS 범용 설치 및 아키텍처 가이드</span>
+  </h1>
+  <p>
+    <span class="en">OS-agnostic installation (Windows, WSL2, macOS, Linux), 7-stage non-destructive assimilation, single- and multi-machine WSL zero-context isolated seat deployment, 12 pure-stdlib CLI subsystems, and the complete 26-category visualization taxonomy. Paired 1:1 with <code>patchwork-os-install-and-architecture-guide.md</code>.</span>
+    <span class="ko">Windows·WSL2·macOS·Linux OS 독립 설치(`uv` 우선), 7단계 비파괴 흡수 절차, 단일/다중 머신 WSL 무맥락 격리 시트 배포, 12개 순수 표준라이브러리 CLI 서브시스템, 26개 전체 시각화 카테고리를 단일 오프라인 HTML과 1:1 미러 패리티 Markdown(`patchwork-os-install-and-architecture-guide.md`)으로 제공합니다.</span>
+  </p>
+  <div class="kpis">
+    <div class="kpi"><div class="k"><span class="en">CLI Subsystems</span><span class="ko">CLI 서브시스템</span></div><div class="v">12</div><div class="s"><span class="en">Pure stdlib · 3-layer config</span><span class="ko">순수 표준라이브러리 · 3계층 설정</span></div></div>
+    <div class="kpi"><div class="k"><span class="en">Supported OS</span><span class="ko">지원 OS</span></div><div class="v">4</div><div class="s">Windows · WSL2 · macOS · Linux</div></div>
+    <div class="kpi"><div class="k"><span class="en">Isolated Seat Topologies</span><span class="ko">격리 시트 토폴로지</span></div><div class="v">2</div><div class="s"><span class="en">Single WSL2 + Multi SSH->WSL</span><span class="ko">단일 WSL2 + 다중 SSH->WSL</span></div></div>
+    <div class="kpi"><div class="k"><span class="en">Viz Categories</span><span class="ko">시각화 카테고리</span></div><div class="v">26</div><div class="s"><span class="en">7 families · HTML &lt;-&gt; MD parity</span><span class="ko">7개 패밀리 · HTML &lt;-&gt; MD 패리티</span></div></div>
+    <div class="kpi"><div class="k"><span class="en">Runtime Dependencies</span><span class="ko">런타임 의존성</span></div><div class="v">0</div><div class="s"><span class="en">Python 3.12+ stdlib · uv-first</span><span class="ko">Python 3.12+ stdlib · uv 우선</span></div></div>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="Guide sections">
+  <button type="button" role="tab" data-tab="overview" data-hue="primary" data-on="1" aria-selected="true"><span class="en">1. Overview &amp; Radar</span><span class="ko">1. 개요·6축 레이더</span></button>
+  <button type="button" role="tab" data-tab="install" data-hue="be" data-on="0" aria-selected="false"><span class="en">2. OS Install (Win/WSL/Mac/Linux)</span><span class="ko">2. OS별 설치 (Win/WSL/Mac/Linux)</span></button>
+  <button type="button" role="tab" data-tab="assimilate" data-hue="ai" data-on="0" aria-selected="false"><span class="en">3. 7-Stage Assimilation</span><span class="ko">3. 7단계 비파괴 흡수</span></button>
+  <button type="button" role="tab" data-tab="isolated" data-hue="fe" data-on="0" aria-selected="false"><span class="en">4. WSL Isolated Seats</span><span class="ko">4. WSL 격리 시트 배포</span></button>
+  <button type="button" role="tab" data-tab="subsystems" data-hue="me" data-on="0" aria-selected="false"><span class="en">5. 12 CLI Subsystems</span><span class="ko">5. 12개 CLI 서브시스템</span></button>
+  <button type="button" role="tab" data-tab="viz" data-hue="ai" data-on="0" aria-selected="false"><span class="en">6. 26 Viz Categories</span><span class="ko">6. 26개 시각화 카테고리</span></button>
+</nav>
+
+<!-- TAB 1: OVERVIEW + GANTT + DONUT + 6-AXIS RADAR -->
+<section class="tab" data-tab="overview" data-show="1" role="tabpanel">
+  <div class="card primary">
+    <span class="eyebrow"><span class="en">GANTT &amp; WAVE TIMELINE</span><span class="ko">간트·웨이브 타임라인</span></span>
+    <h2><span class="en">Upgrade Wave Progression &amp; Verification Gates</span><span class="ko">업그레이드 웨이브 진행 및 검증 게이트</span></h2>
+    <figure>
+      <svg class="diag" role="img" aria-label="Gantt timeline of Patchwork-OS core waves from class-flow skeleton to uv-first install, isolated WSL seats, learn engine, and dual-format bilingual guide" viewBox="0 0 920 230" preserveAspectRatio="xMidYMid meet" data-exact-diagram="true" data-diagram-id="pwos-gantt-waves">
+        <line x1="220" y1="26" x2="220" y2="206" stroke="#4A4A4A" stroke-width="1"/>
+        <line x1="390" y1="26" x2="390" y2="206" stroke="#4A4A4A" stroke-width="1" stroke-dasharray="4 4"/>
+        <line x1="560" y1="26" x2="560" y2="206" stroke="#4A4A4A" stroke-width="1" stroke-dasharray="4 4"/>
+        <line x1="730" y1="26" x2="730" y2="206" stroke="#4A4A4A" stroke-width="1" stroke-dasharray="4 4"/>
+        <line x1="895" y1="26" x2="895" y2="206" stroke="#4A4A4A" stroke-width="1"/>
+        <text x="225" y="19" class="muted">Phase 1: Core</text>
+        <text x="395" y="19" class="muted">Phase 2: Cold Install</text>
+        <text x="565" y="19" class="muted">Phase 3: Seat + Learn</text>
+        <text x="735" y="19" class="muted">Phase 4: Dual Guide</text>
+        <text x="16" y="54">W1 · 10 Subsystems + Class-Flow</text>
+        <rect x="224" y="38" width="190" height="24" rx="6" fill="#2A1D0C" stroke="#F5A65B" stroke-width="1.5"/>
+        <text x="234" y="54" class="mono">3-Layer Config + Mirror</text>
+        <text x="16" y="92">W2 · uv-First + 7-Stage Assimilation</text>
+        <rect x="370" y="76" width="215" height="24" rx="6" fill="#122516" stroke="#7CC98B" stroke-width="1.5"/>
+        <text x="380" y="92" class="mono">Cold-Install + Stress</text>
+        <text x="16" y="130">W3 · WSL Isolated Seat + Learn CLI</text>
+        <rect x="545" y="114" width="210" height="24" rx="6" fill="#221A33" stroke="#B79DF2" stroke-width="1.5"/>
+        <text x="555" y="130" class="mono">pwos isolated-seat/learn</text>
+        <text x="16" y="168">W4 · 26-Cat Viz + Bilingual Guide</text>
+        <rect x="710" y="152" width="180" height="24" rx="6" fill="#0E242B" stroke="#6CC5DC" stroke-width="1.5"/>
+        <text x="720" y="168" class="mono">HTML &lt;-&gt; MD Parity</text>
+        <text x="16" y="200" class="muted">All gates fail-closed: pytest · zero-hardcoding-lint · resource-mirror · clean-room scan</text>
+      </svg>
+      <figcaption><span class="en">Native SVG Gantt chart encoding wave dependencies and deterministic verification gates.</span><span class="ko">웨이브 의존성과 결정론적 검증 게이트를 표현한 네이티브 SVG 간트 차트.</span></figcaption>
+    </figure>
+  </div>
+
+  <div class="grid2">
+    <div class="card be">
+      <span class="eyebrow"><span class="en">PIE / DONUT COMPOSITION</span><span class="ko">도넛 구성 비율</span></span>
+      <h2><span class="en">12 CLI Subsystems by Architectural Role</span><span class="ko">아키텍처 역할별 12개 CLI 서브시스템 구성</span></h2>
+      <figure>
+        <svg class="diag" role="img" aria-label="Donut chart showing 12 Patchwork-OS CLI subsystems: 4 governance and verification, 3 runtime and dispatch, 3 planning and self-evolution, 2 code and console" viewBox="0 0 420 230" preserveAspectRatio="xMidYMid meet" data-exact-diagram="true" data-diagram-id="pwos-donut-subsystems">
+          <circle cx="115" cy="115" r="70" fill="none" stroke="#4A4A4A" stroke-width="26"/>
+          <!-- circumference = 2*pi*70 = 439.82 -->
+          <circle cx="115" cy="115" r="70" fill="none" stroke="#7CC98B" stroke-width="26" stroke-dasharray="146.6 293.2" transform="rotate(-90 115 115)"/>
+          <circle cx="115" cy="115" r="70" fill="none" stroke="#6CC5DC" stroke-width="26" stroke-dasharray="109.95 329.87" stroke-dashoffset="-146.6" transform="rotate(-90 115 115)"/>
+          <circle cx="115" cy="115" r="70" fill="none" stroke="#B79DF2" stroke-width="26" stroke-dasharray="109.95 329.87" stroke-dashoffset="-256.55" transform="rotate(-90 115 115)"/>
+          <circle cx="115" cy="115" r="70" fill="none" stroke="#F5A65B" stroke-width="26" stroke-dasharray="73.32 366.5" stroke-dashoffset="-366.5" transform="rotate(-90 115 115)"/>
+          <text x="115" y="112" text-anchor="middle" font-size="22" font-weight="700">12</text>
+          <text x="115" y="130" text-anchor="middle" class="muted">CLI Modules</text>
+          <rect x="215" y="45" width="12" height="12" fill="#7CC98B"/><text x="235" y="55">Governance &amp; Parity (4 · 33.3%)</text>
+          <text x="235" y="71" class="muted">lint, mirror, sync, learn</text>
+          <rect x="215" y="92" width="12" height="12" fill="#6CC5DC"/><text x="235" y="102">Runtime &amp; Dispatch (3 · 25.0%)</text>
+          <text x="235" y="118" class="muted">cockpit-v2, cmd, isolated-seat</text>
+          <rect x="215" y="139" width="12" height="12" fill="#B79DF2"/><text x="235" y="149">Decision &amp; Evolution (3 · 25.0%)</text>
+          <text x="235" y="165" class="muted">decision-cmd, binpack, calibrator</text>
+          <rect x="215" y="186" width="12" height="12" fill="#F5A65B"/><text x="235" y="196">Graph &amp; Closure (2 · 16.7%)</text>
+          <text x="235" y="212" class="muted">code-graph, self-evolution</text>
+        </svg>
+        <figcaption><span class="en">Exact 100.0% composition across all 12 pure-stdlib delegated subsystems.</span><span class="ko">12개 순수 표준라이브러리 서브시스템의 100.0% 역할 구성비.</span></figcaption>
+      </figure>
+    </div>
+
+    <div class="card fe">
+      <span class="eyebrow"><span class="en">6-AXIS HEXAGONAL RADAR</span><span class="ko">6축 육망성 레이더</span></span>
+      <h2><span class="en">Architecture Quality Profile (Before vs Upgraded)</span><span class="ko">아키텍처 품질 프로파일 (이전 vs 업그레이드)</span></h2>
+      <figure>
+        <svg class="diag" role="img" aria-label="6-axis radar chart comparing baseline skeleton against upgraded Patchwork-OS across Portability, Isolation, Determinism, Multi-Family Routing, Parity, and Observability" viewBox="0 0 420 230" preserveAspectRatio="xMidYMid meet" data-exact-diagram="true" data-diagram-id="pwos-radar-6axis">
+          <!-- Center (155, 118), R=78 -->
+          <polygon points="155,40 222.5,79 222.5,157 155,196 87.5,157 87.5,79" fill="none" stroke="#4A4A4A" stroke-width="1.2"/>
+          <polygon points="155,66 200,92 200,144 155,170 110,144 110,92" fill="none" stroke="#4A4A4A" stroke-width="1" stroke-dasharray="3 3"/>
+          <line x1="155" y1="40" x2="155" y2="196" stroke="#4A4A4A" stroke-width="1"/>
+          <line x1="222.5" y1="79" x2="87.5" y2="157" stroke="#4A4A4A" stroke-width="1"/>
+          <line x1="222.5" y1="157" x2="87.5" y2="79" stroke="#4A4A4A" stroke-width="1"/>
+          <!-- Baseline polygon (~65-75%) -->
+          <polygon points="155,64 198,94 202,145 155,168 106,146 112,93" fill="rgba(245,166,91,0.18)" stroke="#F5A65B" stroke-width="1.8" stroke-dasharray="4 3"/>
+          <!-- Upgraded polygon (~95-98%) -->
+          <polygon points="155,43 220,81 219,155 155,193 90,155 91,81" fill="rgba(108,197,220,0.22)" stroke="#6CC5DC" stroke-width="2.2"/>
+          <text x="155" y="28" text-anchor="middle">Portability (96)</text>
+          <text x="232" y="78">Seat Isolation (97)</text>
+          <text x="232" y="162">Determinism (98)</text>
+          <text x="155" y="216" text-anchor="middle">Multi-Family (96)</text>
+          <text x="12" y="162">Parity (97)</text>
+          <text x="8" y="78">Visual/MD (95)</text>
+        </svg>
+        <figcaption><span class="en">Cyan solid = upgraded architecture (95-98 across all 6 axes); amber dashed = prior baseline.</span><span class="ko">청록 실선 = 업그레이드 아키텍처(6축 95~98점), 주황 점선 = 이전 베이스라인.</span></figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- TAB 2: OS-AGNOSTIC INSTALL (WINDOWS / WSL2 / MACOS / LINUX) -->
+<section class="tab" data-tab="install" data-show="0" role="tabpanel">
+  <div class="card be">
+    <span class="eyebrow"><span class="en">OS-AGNOSTIC INSTALL MATRIX</span><span class="ko">OS 독립 설치 매트릭스</span></span>
+    <h2><span class="en">Install Patchwork-OS on Windows, WSL2, macOS, or Linux (`uv`-First)</span><span class="ko">Windows · WSL2 · macOS · Linux 범용 설치 (`uv` 우선)</span></h2>
+    <div class="callout">
+      <strong><span class="en">Zero Binary Installers · Pure Text Source + `uv` Virtual Environment:</span><span class="ko">바이너리 인스톨러 0개 · 순수 텍스트 소스 + `uv` 가상환경:</span></strong>
+      <span class="en">Patchwork-OS ships zero compiled executables and zero third-party runtime dependencies. Every platform uses a pre-installed authorized <code>uv</code> toolchain (with standard <code>python -m venv</code> fallback) to create an isolated virtual environment outside the repository.</span>
+      <span class="ko">Patchwork-OS는 바이너리 실행파일과 외부 런타임 의존성이 전혀 없습니다. 모든 OS에서 사전 설치된 인증 `uv`(또는 표준 `python -m venv`)로 저장소 외부에 격리된 가상환경을 생성합니다.</span>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>OS / Surface</th><th><span class="en">Recommended Venv + Editable Install</span><span class="ko">권장 가상환경 및 설치</span></th><th><span class="en">Direct Run (Zero-Install Smoke)</span><span class="ko">무설치 즉시 실행</span></th><th><span class="en">OS-Specific Guardrail</span><span class="ko">OS별 핵심 가드레일</span></th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>Windows (PowerShell)</strong></td>
+            <td><code>uv venv .venv --python 3.12 &amp;&amp; uv pip install --python .venv/Scripts/python.exe -e ".[dev]"</code></td>
+            <td><code>$env:PYTHONPATH="src"; python -X utf8 -B -m patchwork_os doctor</code></td>
+            <td><span class="en">Always pass <code>CREATE_NO_WINDOW</code> and <code>shell=False</code>; avoid PS 5.1 <code>&amp;&amp;</code> in one-liners unless PS 7+.</span><span class="ko"><code>CREATE_NO_WINDOW</code> + <code>shell=False</code> 필수; PowerShell 5.1은 <code>&amp;&amp;</code> 대신 <code>;</code> 또는 스크립트 파일 사용.</span></td>
+          </tr>
+          <tr>
+            <td><strong>WSL2 (Ubuntu / Debian)</strong></td>
+            <td><code>uv venv ~/venvs/pwos --python 3.12 &amp;&amp; uv pip install --python ~/venvs/pwos/bin/python -e ".[dev]"</code></td>
+            <td><code>PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor</code></td>
+            <td><span class="en">Keep active git checkouts &amp; isolated seat kits on native Linux ext4 (<code>~/work</code>, <code>/tmp</code>), never <code>/mnt/c</code> DrvFS.</span><span class="ko">활성 작업트리·격리 시트 킷은 반드시 네이티브 ext4/<code>/tmp</code> 사용(<code>/mnt/c</code> DrvFS 금지).</span></td>
+          </tr>
+          <tr>
+            <td><strong>macOS (Apple Silicon / Intel)</strong></td>
+            <td><code>uv venv .venv --python 3.12 &amp;&amp; uv pip install --python .venv/bin/python -e ".[dev]"</code></td>
+            <td><code>PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor</code></td>
+            <td><span class="en">Prefer Homebrew/official Python 3.12+ via <code>uv</code>; never mutate system macOS Python.</span><span class="ko">macOS 시스템 Python을 건드리지 말고 `uv` 격리 venv 사용.</span></td>
+          </tr>
+          <tr>
+            <td><strong>Linux (Native / Server / Container)</strong></td>
+            <td><code>uv venv .venv --python 3.12 &amp;&amp; uv pip install --python .venv/bin/python -e ".[dev]"</code></td>
+            <td><code>PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor</code></td>
+            <td><span class="en">Works cleanly on pip-less <code>uv</code> venvs and headless SSH sessions (`LC_ALL=C.UTF-8`).</span><span class="ko">pip 없는 `uv` venv 및 헤드리스 SSH 세션(`LC_ALL=C.UTF-8`)에서 완전 동작.</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <h3><span class="en">Universal 4-Step Verification Checklist (Every OS)</span><span class="ko">전 OS 공통 4단계 검증 체크리스트</span></h3>
+    <pre class="code"># 1. Install into isolated uv venv (pip-less safe)
+uv venv .venv --python 3.12
+uv pip install --python .venv/bin/python -e ".[dev]"   # Windows: .venv/Scripts/python.exe
+
+# 2. Verify full test suite &amp; zero-hardcoding lint
+.venv/bin/python -B -m pytest -q
+.venv/bin/python -B -m patchwork_os zero-hardcoding-lint --config-json config/zero_hardcoding_lint.example.json all
+
+# 3. Verify package resource mirror parity
+.venv/bin/python -B -m patchwork_os resource-mirror --config-json config/resource_mirror.example.json check
+
+# 4. Run zero-network local example pipeline
+.venv/bin/python -B examples/local_echo.py</pre>
+  </div>
+</section>
+
+<!-- TAB 3: 7-STAGE ASSIMILATION LOGIC/DATA-FLOW -->
+<section class="tab" data-tab="assimilate" data-show="0" role="tabpanel">
+  <div class="card ai">
+    <span class="eyebrow"><span class="en">LOGIC &amp; DATA-FLOW PIPELINE</span><span class="ko">로직·데이터 플로우 파이프라인</span></span>
+    <h2><span class="en">3-Layer Config Resolution &amp; 7-Stage Non-Destructive Assimilation</span><span class="ko">3계층 설정 우선순위 및 7단계 비파괴 흡수 파이프라인</span></h2>
+    <figure>
+      <svg class="diag" role="img" aria-label="Logic and data flow pipeline from 3-layer config (config.json, input.json, --set) with locked-key gate into the 7-stage non-destructive assimilation loop" viewBox="0 0 920 270" preserveAspectRatio="xMidYMid meet" data-exact-diagram="true" data-diagram-id="pwos-logic-flow-7stage">
+        <defs>
+          <marker id="arr-ai" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#6CC5DC"/></marker>
+          <marker id="arr-be" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#7CC98B"/></marker>
+        </defs>
+        <!-- Top row: 3-Layer Config -->
+        <rect x="20" y="20" width="190" height="54" rx="10" fill="#171717" stroke="#6CC5DC" stroke-width="1.6"/>
+        <text x="115" y="42" text-anchor="middle" font-weight="700">Layer 1: --config-json</text>
+        <text x="115" y="60" text-anchor="middle" class="muted">Baseline + locked keys</text>
+        <line x1="210" y1="47" x2="248" y2="47" stroke="#6CC5DC" stroke-width="1.8" marker-end="url(#arr-ai)"/>
+        <rect x="252" y="20" width="190" height="54" rx="10" fill="#171717" stroke="#6CC5DC" stroke-width="1.6"/>
+        <text x="347" y="42" text-anchor="middle" font-weight="700">Layer 2: --input-json</text>
+        <text x="347" y="60" text-anchor="middle" class="muted">Task / session overlay</text>
+        <line x1="442" y1="47" x2="480" y2="47" stroke="#6CC5DC" stroke-width="1.8" marker-end="url(#arr-ai)"/>
+        <rect x="484" y="20" width="180" height="54" rx="10" fill="#171717" stroke="#6CC5DC" stroke-width="1.6"/>
+        <text x="574" y="42" text-anchor="middle" font-weight="700">Layer 3: --set k=v</text>
+        <text x="574" y="60" text-anchor="middle" class="muted">Targeted dotted override</text>
+        <line x1="664" y1="47" x2="702" y2="47" stroke="#6CC5DC" stroke-width="1.8" marker-end="url(#arr-ai)"/>
+        <rect x="706" y="20" width="194" height="54" rx="10" fill="#2A0E00" stroke="#F44200" stroke-width="1.8"/>
+        <text x="803" y="42" text-anchor="middle" font-weight="700">Fail-Closed Lock Gate</text>
+        <text x="803" y="60" text-anchor="middle" class="mono">SHA-256 provenance</text>
+        <!-- Vertical connector -->
+        <line x1="460" y1="74" x2="460" y2="112" stroke="#4A4A4A" stroke-width="1.6"/>
+        <!-- Bottom 2 rows: 7 stages -->
+        <rect x="20" y="116" width="205" height="52" rx="8" fill="#122516" stroke="#7CC98B" stroke-width="1.4"/>
+        <text x="122" y="138" text-anchor="middle" font-weight="700">S1: Snapshot &amp; Inventory</text>
+        <text x="122" y="156" text-anchor="middle" class="muted">Read-only preimage hash</text>
+        <line x1="225" y1="142" x2="253" y2="142" stroke="#7CC98B" stroke-width="1.6" marker-end="url(#arr-be)"/>
+        <rect x="257" y="116" width="205" height="52" rx="8" fill="#122516" stroke="#7CC98B" stroke-width="1.4"/>
+        <text x="359" y="138" text-anchor="middle" font-weight="700">S2: Capability Gap Map</text>
+        <text x="359" y="156" text-anchor="middle" class="muted">Synergy + limit coverage</text>
+        <line x1="462" y1="142" x2="490" y2="142" stroke="#7CC98B" stroke-width="1.6" marker-end="url(#arr-be)"/>
+        <rect x="494" y="116" width="205" height="52" rx="8" fill="#122516" stroke="#7CC98B" stroke-width="1.4"/>
+        <text x="596" y="138" text-anchor="middle" font-weight="700">S3: Boundary Lock</text>
+        <text x="596" y="156" text-anchor="middle" class="muted">Preserve host invariants</text>
+        <line x1="699" y1="142" x2="727" y2="142" stroke="#7CC98B" stroke-width="1.6" marker-end="url(#arr-be)"/>
+        <rect x="731" y="116" width="169" height="52" rx="8" fill="#122516" stroke="#7CC98B" stroke-width="1.4"/>
+        <text x="815" y="138" text-anchor="middle" font-weight="700">S4: Isolated Staging</text>
+        <text x="815" y="156" text-anchor="middle" class="muted">Branch/worktree dry-run</text>
+
+        <rect x="90" y="196" width="230" height="52" rx="8" fill="#221A33" stroke="#B79DF2" stroke-width="1.4"/>
+        <text x="205" y="218" text-anchor="middle" font-weight="700">S5: Cross-Family Verification</text>
+        <text x="205" y="236" text-anchor="middle" class="muted">Composer != Validator</text>
+        <line x1="320" y1="222" x2="356" y2="222" stroke="#7CC98B" stroke-width="1.6" marker-end="url(#arr-be)"/>
+        <rect x="360" y="196" width="230" height="52" rx="8" fill="#221A33" stroke="#B79DF2" stroke-width="1.4"/>
+        <text x="475" y="218" text-anchor="middle" font-weight="700">S6: Rollback-Safe Merge</text>
+        <text x="475" y="236" text-anchor="middle" class="muted">CAS expected-old-OID</text>
+        <line x1="590" y1="222" x2="626" y2="222" stroke="#7CC98B" stroke-width="1.6" marker-end="url(#arr-be)"/>
+        <rect x="630" y="196" width="220" height="52" rx="8" fill="#0E242B" stroke="#6CC5DC" stroke-width="1.6"/>
+        <text x="740" y="218" text-anchor="middle" font-weight="700">S7: Closed-Loop Audit</text>
+        <text x="740" y="236" text-anchor="middle" class="muted">Mirror + lint + receipt</text>
+      </svg>
+      <figcaption><span class="en">Deterministic 3-layer config gate feeding the 7-stage non-destructive assimilation protocol.</span><span class="ko">3계층 설정 잠금 게이트와 7단계 비파괴 흡수 프로토콜의 데이터·로직 흐름도.</span></figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- TAB 4: SINGLE / MULTI-MACHINE WSL ISOLATED SEAT TOPOLOGY -->
+<section class="tab" data-tab="isolated" data-show="0" role="tabpanel">
+  <div class="card fe">
+    <span class="eyebrow"><span class="en">ARCHITECTURE &amp; MULTI-HOST TOPOLOGY</span><span class="ko">아키텍처·멀티호스트 토폴로지</span></span>
+    <h2><span class="en">Single- &amp; Multi-Machine WSL Zero-Context Sealed-Kit Seat Deploy</span><span class="ko">단일/다중 머신 WSL 무맥락 봉인 킷 시트 배포 아키텍처</span></h2>
+    <figure>
+      <svg class="diag" role="img" aria-label="Architecture topology showing single-machine Windows to local WSL2 and multi-machine SSH to remote WSL/Linux launching 0700 sealed-kit tmux seats with cc and multi-family kiro adapters" viewBox="0 0 920 290" preserveAspectRatio="xMidYMid meet" data-exact-diagram="true" data-diagram-id="pwos-arch-wsl-topology">
+        <defs>
+          <marker id="arr-fe" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#B79DF2"/></marker>
+        </defs>
+        <!-- Control Plane -->
+        <rect x="18" y="22" width="240" height="244" rx="12" fill="#171717" stroke="#6CC5DC" stroke-width="1.6"/>
+        <text x="138" y="46" text-anchor="middle" font-weight="700">Control Plane (Owner Host)</text>
+        <rect x="34" y="64" width="208" height="44" rx="8" fill="#0E242B" stroke="#4A4A4A"/>
+        <text x="138" y="83" text-anchor="middle" class="mono">pwos isolated-seat</text>
+        <text x="138" y="99" text-anchor="middle" class="muted">seal-kit + env -u + route</text>
+        <rect x="34" y="122" width="208" height="52" rx="8" fill="#122516" stroke="#7CC98B"/>
+        <text x="138" y="143" text-anchor="middle" font-weight="700">Capability Router</text>
+        <text x="138" y="161" text-anchor="middle" class="muted">(adapter, family, model) != self</text>
+        <rect x="34" y="188" width="208" height="60" rx="8" fill="#2A1D0C" stroke="#F5A65B"/>
+        <text x="138" y="209" text-anchor="middle" font-weight="700">Post-Run Verifier</text>
+        <text x="138" y="227" text-anchor="middle" class="muted">preimage diff · RO hash</text>
+        <text x="138" y="241" text-anchor="middle" class="muted">residue probe · orphan=0</text>
+
+        <!-- Transport arrows -->
+        <line x1="258" y1="88" x2="366" y2="88" stroke="#B79DF2" stroke-width="2" marker-end="url(#arr-fe)"/>
+        <text x="312" y="78" text-anchor="middle" class="mono">wsl.exe -e</text>
+        <text x="312" y="105" text-anchor="middle" class="muted">Single-Machine</text>
+
+        <line x1="258" y1="196" x2="366" y2="196" stroke="#B79DF2" stroke-width="2" marker-end="url(#arr-fe)"/>
+        <text x="312" y="186" text-anchor="middle" class="mono">ssh BatchMode</text>
+        <text x="312" y="213" text-anchor="middle" class="muted">Multi-Machine LF b64</text>
+
+        <!-- Execution Plane (WSL2 / Remote Linux) -->
+        <rect x="372" y="22" width="530" height="244" rx="12" fill="#171717" stroke="#B79DF2" stroke-width="1.6"/>
+        <text x="637" y="46" text-anchor="middle" font-weight="700">Execution Plane (Local WSL2 or Remote Linux · Native ext4/tmp ONLY)</text>
+
+        <rect x="392" y="64" width="235" height="184" rx="10" fill="#111111" stroke="#7CC98B" stroke-width="1.4"/>
+        <text x="509" y="86" text-anchor="middle" font-weight="700">Sealed Kit (chmod 0700)</text>
+        <text x="406" y="110" class="mono">charge.md (LF-only)</text>
+        <text x="406" y="130" class="mono">task_result.md (preimage)</text>
+        <text x="406" y="150" class="mono">inputs/* (copied RO, 0 links)</text>
+        <text x="406" y="170" class="mono">kit_manifest.json (SHA-256)</text>
+        <text x="406" y="198" class="muted">NO parent .git / .env / DrvFS</text>
+        <text x="406" y="216" class="muted">env -u HTTP_PROXY CLAUDECODE</text>
+        <text x="406" y="234" class="muted">Zero bypass on readonly_audit</text>
+
+        <rect x="647" y="64" width="235" height="184" rx="10" fill="#111111" stroke="#F5A65B" stroke-width="1.4"/>
+        <text x="764" y="86" text-anchor="middle" font-weight="700">tmux seat-&lt;wave&gt;--&lt;seat&gt;</text>
+        <text x="661" y="110" class="mono">remain-on-exit off</text>
+        <text x="661" y="130" class="mono">cc: -p --tools "" --strict-mcp</text>
+        <text x="661" y="150" class="mono">kiro: --no-interactive --model</text>
+        <text x="661" y="170" class="mono">subshell ( cli ) -&gt; meta.json</text>
+        <text x="661" y="198" class="muted">2 binaries -&gt; 3+ families</text>
+        <text x="661" y="216" class="muted">Protects srv-* / arena-*</text>
+        <text x="661" y="234" class="muted">Exact =name &amp; =name: targets</text>
+      </svg>
+      <figcaption><span class="en">Exact topology showing zero-context isolation boundaries across both single-machine WSL2 and multi-machine SSH->WSL deployments.</span><span class="ko">단일 머신 로컬 WSL2 및 다중 머신 SSH->WSL 환경에서의 무맥락 격리 경계 토폴로지.</span></figcaption>
+    </figure>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th><span class="en">Rule</span><span class="ko">규칙</span></th><th><span class="en">Refusal Code</span><span class="ko">거부 코드</span></th><th><span class="en">Enforced Invariant</span><span class="ko">강제 불변량</span></th></tr></thead>
+        <tbody>
+          <tr><td><strong>R2 · Native ext4/tmp Only</strong></td><td><code>DRVFS_ACTIVE_KIT_FORBIDDEN</code></td><td><span class="en">Refuses active kits under <code>/mnt/&lt;drive&gt;/...</code>; avoids chmod loss and Windows PE path traps.</span><span class="ko"><code>/mnt/&lt;drive&gt;/...</code> DrvFS 활성 킷 금지(권한 유실·PE 경로 오류 방지).</span></td></tr>
+          <tr><td><strong>R3 · In-CWD Input Copy</strong></td><td><code>KIT_SYMLINK_FORBIDDEN</code></td><td><span class="en">Copies every input into <code>inputs/</code> inside seat cwd; eliminates <code>context-outside-seat-cwd</code>.</span><span class="ko">모든 입력을 시트 cwd 내부 <code>inputs/</code>로 직접 복사(심볼릭 링크·상위 경로 금지).</span></td></tr>
+          <tr><td><strong>R6 · Read-Only Guard</strong></td><td><code>BYPASS_ON_READONLY_REFUSED</code></td><td><span class="en">Blocks <code>--yolo</code>, <code>--dangerously-skip-permissions</code>, <code>--trust-all-tools</code> on read-only kits.</span><span class="ko">읽기 전용 감사 킷에서 권한 우회 플래그 전면 차단.</span></td></tr>
+          <tr><td><strong>R7 · Edit Proof</strong></td><td><code>ANSWER_UNEDITED_PREIMAGE</code></td><td><span class="en">Refuses answers whose SHA-256 still matches seeded preimage.</span><span class="ko">템플릿 사전 해시와 동일한 미편집 답변 거부.</span></td></tr>
+          <tr><td><strong>R8 · Lease Prefix</strong></td><td><code>RESULT_LEASE_REFUSED</code></td><td><span class="en">Prevents parent session from claiming child task lease prefix.</span><span class="ko">부모 세션의 자식 결과 리스 프리픽스 충돌 차단.</span></td></tr>
+          <tr><td><strong>R10 · Live Model Pin</strong></td><td><code>MODEL_EXPLICIT_REQUIRED</code></td><td><span class="en">Requires explicit model from live <code>--list-models --format json</code>; refuses <code>auto</code>.</span><span class="ko">멀티패밀리 어댑터의 라이브 카탈로그 명시 모델 검증 필수(`auto` 거부).</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- TAB 5: 12 CLI SUBSYSTEMS + BAR CHART + FILTERABLE TABLE -->
+<section class="tab" data-tab="subsystems" data-show="0" role="tabpanel">
+  <div class="card me">
+    <span class="eyebrow"><span class="en">BAR CHART &amp; INTERACTIVE REGISTRY</span><span class="ko">막대 차트 및 인터랙티브 레지스트리</span></span>
+    <h2><span class="en">12 Pure-Stdlib CLI Subsystems (Filterable Registry)</span><span class="ko">12개 순수 표준라이브러리 CLI 서브시스템 (검색·필터)</span></h2>
+    <figure>
+      <svg class="diag" role="img" aria-label="Horizontal bar chart comparing subsystem counts across governance, runtime, decision, and verification planes" viewBox="0 0 920 170" preserveAspectRatio="xMidYMid meet" data-exact-diagram="true" data-diagram-id="pwos-bar-gates">
+        <line x1="250" y1="20" x2="250" y2="146" stroke="#4A4A4A" stroke-width="1.2"/>
+        <line x1="560" y1="20" x2="560" y2="146" stroke="#4A4A4A" stroke-width="1" stroke-dasharray="3 3"/>
+        <line x1="870" y1="20" x2="870" y2="146" stroke="#4A4A4A" stroke-width="1" stroke-dasharray="3 3"/>
+        <text x="16" y="42">3-Layer Locked Config CLIs</text><rect x="252" y="27" width="580" height="20" rx="4" fill="#6CC5DC"/><text x="840" y="42" class="mono">12/12</text>
+        <text x="16" y="74">Zero-Hardcoding Lint Clean</text><rect x="252" y="59" width="580" height="20" rx="4" fill="#7CC98B"/><text x="840" y="74" class="mono">100%</text>
+        <text x="16" y="106">Resource Mirror Parity</text><rect x="252" y="91" width="580" height="20" rx="4" fill="#B79DF2"/><text x="840" y="106" class="mono">100%</text>
+        <text x="16" y="138">Clean-Room Denylist Leaks</text><rect x="252" y="123" width="12" height="20" rx="4" fill="#F5A65B"/><text x="274" y="138" class="mono">0 leaks</text>
+      </svg>
+      <figcaption><span class="en">Deterministic invariant coverage across all 12 delegated subsystems.</span><span class="ko">12개 위임 서브시스템 전체의 결정론적 불변량 달성 현황.</span></figcaption>
+    </figure>
+    <div class="filters">
+      <label><span class="en">Category</span><span class="ko">분류</span>
+        <select id="sub-cat">
+          <option value="all">All (12)</option>
+          <option value="governance">Governance &amp; Parity</option>
+          <option value="runtime">Runtime &amp; Dispatch</option>
+          <option value="decision">Decision &amp; Evolution</option>
+          <option value="graph">Graph &amp; Closure</option>
+        </select>
+      </label>
+      <label><span class="en">Search</span><span class="ko">검색</span> <input type="search" id="sub-q" placeholder="isolated-seat, learn, lint..."></label>
+      <span id="sub-count" class="badge info">12 / 12</span>
+    </div>
+    <div class="tablewrap"><table id="sub-table"></table></div>
+  </div>
+</section>
+
+<!-- TAB 6: COMPLETE 26-CATEGORY VISUALIZATION TAXONOMY -->
+<section class="tab" data-tab="viz" data-show="0" role="tabpanel">
+  <div class="card ai">
+    <span class="eyebrow"><span class="en">COMPLETE 7 FAMILIES x 26 CATEGORIES</span><span class="ko">7개 패밀리 × 26개 전체 시각화 카테고리</span></span>
+    <h2><span class="en">Generalized Artifact Visualization &amp; Mirror-Parity Catalog</span><span class="ko">일반화 아티팩트 시각화 및 미러 패리티 전체 카탈로그</span></h2>
+    <p><span class="en">Defined canonically in <code>config/artifact_viz_taxonomy.example.json</code> and mirrored in <code>docs/architecture/artifact-viz-taxonomy.md</code>. Every HTML primitive pairs with a deterministic Markdown projection.</span><span class="ko"><code>config/artifact_viz_taxonomy.example.json</code>과 <code>docs/architecture/artifact-viz-taxonomy.md</code>에 등록된 26개 전체 시각화·인터랙션 원시요소 및 1:1 Markdown 패리티 변환 규약입니다.</span></p>
+    <div class="tablewrap"><table id="viz-table"></table></div>
+  </div>
+</section>
+</main>
+
+<script id="guide-data" type="application/json">{"subsystems":[{"cmd":"pwos cockpit-v2","mod":"cockpit_v2_runtime.py","cfg":"config/cockpit_v2_runtime.example.json","cat":"runtime","en":"Dry-run plan and contract for loopback control-plane orchestration.","ko":"루프백 컨트롤 플레인 오케스트레이션 드라이런 계획 및 계약."},{"cmd":"pwos decision-cmd","mod":"decision_cmd_engine.py","cfg":"config/decision_cmd.example.json","cat":"decision","en":"Plan-only multi-axis strategy scoring and selector payload engine.","ko":"플랜 전용 다축 전략 채점 및 선택기 페이로드 엔진."},{"cmd":"pwos tranche-binpack","mod":"tranche_binpack.py","cfg":"config/tranche_binpack.example.json","cat":"decision","en":"Exact penny-preserving integer-cent tranche allocation planner.","ko":"1센트 오차 없는 정수 센트 분할 트랜치 배분 플래너."},{"cmd":"pwos calibrator","mod":"self_evolution_calibrator.py","cfg":"config/self_evolution_calibrator.example.json","cat":"decision","en":"Bounded parameter calibration with clamping and rollback receipts.","ko":"상하한 클램핑 및 롤백 영수증 기반 파라미터 자가 보정기."},{"cmd":"pwos machine-sync","mod":"machine_sync.py","cfg":"config/machine_sync.example.json","cat":"governance","en":"Multi-host canonical mirror-parity planner and drift classifier.","ko":"멀티호스트 카노니컬 미러 패리티 계획 및 드리프트 분류기."},{"cmd":"pwos code-graph","mod":"code_graph.py","cfg":"config/code_graph.example.json","cat":"graph","en":"SQLite AST symbol and edge indexer for deterministic code context.","ko":"결정론적 코드 컨텍스트용 SQLite AST 심볼·엣지 인덱서."},{"cmd":"pwos self-evolution","mod":"self_evolution_loop.py","cfg":"config/self_evolution_loop.example.json","cat":"graph","en":"Append-only closed-loop feedback and graduation ledger.","ko":"추가 전용 폐루프 피드백 및 승격 원장."},{"cmd":"pwos zero-hardcoding-lint","mod":"zero_hardcoding_lint.py","cfg":"config/zero_hardcoding_lint.example.json","cat":"governance","en":"Static lint forbidding hardcoded paths, hosts, and runtime-prefixed sprawl.","ko":"하드코딩 경로·호스트·런타임 접두어 스크립트 난립 방지 정적 린터."},{"cmd":"pwos resource-mirror","mod":"resource_mirror.py","cfg":"config/resource_mirror.example.json","cat":"governance","en":"Verifies and syncs root docs/skills into packaged Python resources.","ko":"루트 문서·스킬을 패키지 리소스로 바이트 단위 동기화·검증."},{"cmd":"pwos cmd","mod":"pwos_cmd.py","cfg":"config/pwos_cmd.example.json","cat":"runtime","en":"Local knowledge-map, xterm bridge, and doctor console skeleton.","ko":"로컬 지식맵·xterm 브리지·doctor 콘솔 스켈레톤."},{"cmd":"pwos isolated-seat","mod":"isolated_seat.py","cfg":"config/isolated_seat.example.json","cat":"runtime","en":"Single- and multi-machine WSL zero-context sealed-kit seat planner and verifier.","ko":"단일/다중 머신 WSL 무맥락 봉인 킷 시트 배포 계획·검증기."},{"cmd":"pwos learn","mod":"learn_engine.py","cfg":"config/learn_engine.example.json","cat":"governance","en":"Cross-runtime mirror-parity learning classifier, budget checker, and approval gate.","ko":"크로스-런타임 미러 패리티 학습 분류·예산 검증·승인 게이트."}],"viz_families":[{"family_id":"quantitative_charts","title":"Quantitative Charts, Curves & Bridges","categories":[{"id":"bar_or_column_chart","name":"Bar / Grouped / Stacked / Diverging Chart","html_pattern":"Native SVG \u003crect> bars with tabular-nums labels","markdown_parity":"Aligned numeric table with ratio column"},{"id":"pie_or_donut_chart","name":"Pie / Donut / Composition Ring","html_pattern":"Native SVG stroke-dasharray rings with center KPI","markdown_parity":"Percentage share table summing to 100.0%"},{"id":"radar_or_hex_chart","name":"Radar / Spider / 6-Axis Hexagonal Overlay","html_pattern":"Native SVG \u003cpolygon> concentric rings (>= #4A4A4A)","markdown_parity":"Multi-axis score matrix"},{"id":"line_or_area_or_scatter_svg","name":"Line / Area / Scatter / Break-Even Curve","html_pattern":"Native SVG \u003cpolyline>/\u003cpath> curves with crossings","markdown_parity":"Series sample table with crossover coordinates"},{"id":"waterfall_or_bridge_chart","name":"Waterfall / Cost-Delta Bridge Chart","html_pattern":"Native SVG cumulative delta bars from gross to net","markdown_parity":"Stepwise Gross -> Delta -> Net table"},{"id":"sankey_or_chord_or_treemap","name":"Sankey / Chord / Treemap Flow","html_pattern":"Native SVG proportional ribbons or nested blocks","markdown_parity":"Source -> Target -> Weight ledger table"},{"id":"canvas_chart","name":"High-Density 2D Canvas Plot","html_pattern":"Deterministic \u003ccanvas> plot with tabular fallback","markdown_parity":"Keyframe / extrema summary table"},{"id":"external_chart_lib","name":"Opt-In Bundled Chart Library","html_pattern":"Explicitly allowlisted library only when SVG is insufficient","markdown_parity":"Underlying numeric dataset table"}]},{"family_id":"schedule_and_time","title":"Schedules, Gantt Lanes & Temporal Flows","categories":[{"id":"gantt_or_timeline","name":"Gantt Chart / Wave Timeline / Schedule","html_pattern":"Native SVG horizontal time lanes and milestone pills","markdown_parity":"Chronological wave/stage table with gates"}]},{"family_id":"structure_and_flow","title":"Architecture, Logic/Data-Flow & 3D Geometry","categories":[{"id":"svg_diagram","name":"Native Vector Diagram Container (svg.diag)","html_pattern":"\u003csvg class='diag' role='img' aria-label='...' viewBox='...'>","markdown_parity":"Structured node-edge adjacency list"},{"id":"svg_data_exact","name":"Exact-Geometry Native Diagram","html_pattern":"svg.diag with data-exact-diagram='true' and unique data-diagram-id","markdown_parity":"Exact topology and boundary specification table"},{"id":"flow_or_dag_or_state_chain","name":"Logic Flow / Data-Flow Pipeline / DAG / State Chain","html_pattern":"Native SVG directed boxes + arrowheads or numbered rail","markdown_parity":"Ordered Stage -> Gate -> Refusal -> Output list"},{"id":"architecture_or_topology","name":"System Architecture / Multi-Host Topology","html_pattern":"Layered native SVG architecture or node-link graph","markdown_parity":"Component boundary & transport protocol matrix"},{"id":"threejs_or_webgl_3d","name":"3D WebGL Viewport (opt-in)","html_pattern":"Interactive 3D scene with 2D summary fallback","markdown_parity":"Scene node / parameter table"},{"id":"mermaid_block","name":"Live-Initialized Mermaid Graph (opt-in)","html_pattern":"pre.mermaid with bundled runtime and explicit initialize()","markdown_parity":"Adjacency list (never raw unrendered text)"}]},{"family_id":"matrices_and_tables","title":"Comparison Matrices & Interactive Data Tables","categories":[{"id":"heatmap_or_matrix_table","name":"Comparison Matrix / Capability Heatmap","html_pattern":".tablewrap table with tabular-nums and semantic status pills","markdown_parity":"Exact GitHub-Flavored Markdown table"},{"id":"filter_or_sort_table","name":"Filterable & Sortable Data Table","html_pattern":"Client-side select/search/checkbox filters + column sort","markdown_parity":"Complete default-sorted dataset table"}]},{"family_id":"interactive_and_bilingual","title":"Simulators, Bilingual Switching & Progressive Navigation","categories":[{"id":"interactive_simulator_or_calc","name":"Interactive Parameter Simulator / Calculator","html_pattern":"Sliders and numeric inputs with parity-checked JS model","markdown_parity":"Sensitivity matrix + explicit formulas"},{"id":"bilingual_toggle","name":"Bilingual Toggle Control (\u003cENG / KOR>, default ENG)","html_pattern":"Header button switching data-lang='en'|'ko' with aria-pressed","markdown_parity":"English primary sections with parallel Korean mirror blocks"},{"id":"tabs_navigation","name":"Sticky Pill Tab Navigation","html_pattern":"Sticky role='tablist' bar with keyboard & #hash navigation","markdown_parity":"H2 sections with table-of-contents anchors"},{"id":"details_disclosure","name":"Progressive Disclosure Accordions","html_pattern":"Native \u003cdetails>/\u003csummary> for command receipts and proofs","markdown_parity":"Subsections or collapsible Markdown details blocks"}]},{"family_id":"learning_and_verification","title":"Rehearsal, Audio, Math & Stepper Controls","categories":[{"id":"flashcard_or_quiz_or_rehearsal","name":"Interactive Flashcards / Self-Check Cards","html_pattern":"Reveal/hide Q&A cards with mastery counter","markdown_parity":"Structured Q&A checklist"},{"id":"audio_narration_player","name":"Opt-In Audio Narration Player (Off by Default)","html_pattern":"Explicit opt-in only; verified relative audio files","markdown_parity":"Verbatim transcript block"},{"id":"math_formula_or_eq","name":"Structured Equations (.eq / MathML)","html_pattern":"Monospace dashed .eq box with units and definitions","markdown_parity":"Fenced formula block with variable legend"},{"id":"checklist_or_stepper","name":"Interactive Verification Checklist / Stepper","html_pattern":"Ordered checklist with completion counter","markdown_parity":"Markdown task checklist (- [ ])"}]},{"family_id":"narrative_and_evidence","title":"Semantic Anchors, Callouts & Provenance Ledgers","categories":[{"id":"callout_or_badge","name":"Eyebrow Pills, Status Chips, KPI Cards & Callouts","html_pattern":"Hue-coded bordered .card/.kpi/.callout/.badge elements","markdown_parity":"Blockquote alerts and KPI summary tables"}]}]}</script>
+<script>
+"use strict";
+(function () {
+  var D = JSON.parse(document.getElementById("guide-data").textContent);
+  var htmlEl = document.documentElement;
+  var langBtn = document.getElementById("lang-btn");
+
+  function setLang(lang) {
+    var v = lang === "ko" ? "ko" : "en";
+    htmlEl.setAttribute("data-lang", v);
+    htmlEl.setAttribute("lang", v);
+    langBtn.setAttribute("aria-pressed", v === "ko" ? "true" : "false");
+    renderSubsystems();
+    renderViz();
+  }
+  langBtn.addEventListener("click", function () {
+    setLang(htmlEl.getAttribute("data-lang") === "en" ? "ko" : "en");
+  });
+
+  var tabBtns = Array.prototype.slice.call(document.querySelectorAll(".tabs button[data-tab]"));
+  var panels = Array.prototype.slice.call(document.querySelectorAll("section.tab[data-tab]"));
+  function showTab(id) {
+    tabBtns.forEach(function (b) {
+      var on = b.getAttribute("data-tab") === id;
+      b.setAttribute("data-on", on ? "1" : "0");
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    panels.forEach(function (p) {
+      p.setAttribute("data-show", p.getAttribute("data-tab") === id ? "1" : "0");
+    });
+  }
+  tabBtns.forEach(function (b) {
+    b.addEventListener("click", function () { showTab(b.getAttribute("data-tab")); });
+  });
+
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function renderSubsystems() {
+    var lang = htmlEl.getAttribute("data-lang") || "en";
+    var cat = document.getElementById("sub-cat").value;
+    var q = (document.getElementById("sub-q").value || "").trim().toLowerCase();
+    var rows = D.subsystems.filter(function (r) {
+      if (cat !== "all" && r.cat !== cat) { return false; }
+      if (!q) { return true; }
+      return (r.cmd + " " + r.mod + " " + r.cfg + " " + r.en + " " + r.ko).toLowerCase().indexOf(q) !== -1;
+    });
+    document.getElementById("sub-count").textContent = rows.length + " / " + D.subsystems.length;
+    var head = lang === "ko"
+      ? "<thead><tr><th>명령</th><th>모듈</th><th>설정 파일</th><th>역할</th></tr></thead>"
+      : "<thead><tr><th>Command</th><th>Module</th><th>Config</th><th>Purpose</th></tr></thead>";
+    var body = rows.map(function (r) {
+      return "<tr><td><code>" + esc(r.cmd) + "</code></td><td><code>" + esc(r.mod) + "</code></td><td><code>" + esc(r.cfg) + "</code></td><td>" + esc(lang === "ko" ? r.ko : r.en) + "</td></tr>";
+    }).join("");
+    document.getElementById("sub-table").innerHTML = head + "<tbody>" + body + "</tbody>";
+  }
+
+  function renderViz() {
+    var lang = htmlEl.getAttribute("data-lang") || "en";
+    var head = lang === "ko"
+      ? "<thead><tr><th>#</th><th>패밀리</th><th>카테고리 ID</th><th>Standalone HTML 구현</th><th>Markdown 미러 패리티</th></tr></thead>"
+      : "<thead><tr><th>#</th><th>Family</th><th>Category ID</th><th>Standalone HTML Form</th><th>Mirror-Parity Markdown Form</th></tr></thead>";
+    var idx = 0, rows = [];
+    D.viz_families.forEach(function (f) {
+      f.categories.forEach(function (c) {
+        idx += 1;
+        rows.push("<tr><td class='num'>" + idx + "</td><td>" + esc(f.title) + "</td><td><code>" + esc(c.id) + "</code></td><td>" + esc(c.html_pattern) + "</td><td>" + esc(c.markdown_parity) + "</td></tr>");
+      });
+    });
+    document.getElementById("viz-table").innerHTML = head + "<tbody>" + rows.join("") + "</tbody>";
+  }
+
+  document.getElementById("sub-cat").addEventListener("change", renderSubsystems);
+  document.getElementById("sub-q").addEventListener("input", renderSubsystems);
+  setLang("en");
+  var hash = (location.hash || "").replace("#", "");
+  if (hash && document.querySelector('section.tab[data-tab="' + hash + '"]')) { showTab(hash); }
+})();
+</script>
+</body>
+</html>

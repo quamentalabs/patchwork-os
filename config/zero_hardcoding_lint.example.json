@@ -9,11 +9,32 @@
   ],
   "repo_root": ".",
   "hardcode": {
-    "source_roots": ["src/patchwork_os"],
+    "source_roots": [
+      "src/patchwork_os"
+    ],
     "optional_roots": [],
-    "exclude_dirs": ["__pycache__", "resources", "assets"],
-    "safe_hosts": ["localhost", "www.w3.org"],
-    "posix_roots": ["home", "Users", "mnt", "opt", "srv", "var", "tmp", "etc", "root", "Volumes", "media"],
+    "exclude_dirs": [
+      "__pycache__",
+      "resources",
+      "assets"
+    ],
+    "safe_hosts": [
+      "localhost",
+      "www.w3.org"
+    ],
+    "posix_roots": [
+      "home",
+      "Users",
+      "mnt",
+      "opt",
+      "srv",
+      "var",
+      "tmp",
+      "etc",
+      "root",
+      "Volumes",
+      "media"
+    ],
     "cli_scope": [
       "src/patchwork_os/cockpit_v2_runtime.py",
       "src/patchwork_os/decision_cmd_engine.py",
@@ -24,7 +45,9 @@
       "src/patchwork_os/self_evolution_loop.py",
       "src/patchwork_os/zero_hardcoding_lint.py",
       "src/patchwork_os/resource_mirror.py",
-      "src/patchwork_os/pwos_cmd.py"
+      "src/patchwork_os/pwos_cmd.py",
+      "src/patchwork_os/isolated_seat.py",
+      "src/patchwork_os/learn_engine.py"
     ],
     "allow": [
       {
@@ -35,11 +58,36 @@
     ]
   },
   "hook_sprawl": {
-    "hook_roots": [".claude/helpers", "scripts/hooks", "hooks"],
-    "optional_roots": ["scripts/hooks", "hooks"],
-    "hook_suffixes": [".py", ".sh", ".ps1", ".js", ".cjs", ".mjs"],
-    "runtime_prefixes": ["cc", "claude", "codex", "agy", "gemini", "kiro", "muse"],
+    "hook_roots": [
+      ".claude/helpers",
+      "scripts/hooks",
+      "hooks"
+    ],
+    "optional_roots": [
+      "scripts/hooks",
+      "hooks"
+    ],
+    "hook_suffixes": [
+      ".py",
+      ".sh",
+      ".ps1",
+      ".js",
+      ".cjs",
+      ".mjs"
+    ],
+    "runtime_prefixes": [
+      "cc",
+      "claude",
+      "codex",
+      "agy",
+      "gemini",
+      "kiro",
+      "muse"
+    ],
     "max_runtime_copies": 1,
-    "exclude_dirs": ["__pycache__", "node_modules"]
+    "exclude_dirs": [
+      "__pycache__",
+      "node_modules"
+    ]
   }
 }

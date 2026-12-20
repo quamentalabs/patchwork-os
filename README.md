@@ -111,7 +111,7 @@ ITAR status, company authorization, upstream license clearance, complete isolati
 
 ## Bounded ambition brief (optional, explicit invocation)
 
-The [skill catalog](skills/INDEX.md) ships **40 core** skeleton procedures plus **14 optional** explicit-invocation procedures.
+The [skill catalog](skills/INDEX.md) ships **40 core** skeleton procedures plus **16 optional** explicit-invocation procedures.
 
 `pwos ambition` turns a task file you wrote into one reviewable JSON brief. It is opt-in: no other command invokes it, and it adds no hook, background process or permission. It reads only the files the task declares, prints one line of JSON to stdout and exits. It creates no workspace and does not construct or launch any runtime backend.
 
@@ -179,7 +179,7 @@ The project is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE)), wit
 
 ## Skeleton Subsystems (`config-json < input-json < --set`)
 
-Ten pure-stdlib subsystems share one configuration contract
+Twelve pure-stdlib subsystems share one configuration contract
 (`patchwork_os.config_loader.resolve_locked_config`): an example config under
 `config/`, an optional input-json overlay, and repeatable `--set dotted.key=value`
 overrides. Every one of them requires `--config-json`, refuses an unknown top-level
@@ -202,6 +202,8 @@ side effects default to dry-run, and exit codes are 0 (ok), 1 (findings or drift
 | `pwos zero-hardcoding-lint` | `zero_hardcoding_lint.py` | `config/zero_hardcoding_lint.example.json` | `tests/test_zero_hardcoding_lint.py` | Anti-hardcoding, single-resolver and runtime-prefixed hook sprawl lint with scope completeness |
 | `pwos resource-mirror` | `resource_mirror.py` | `config/resource_mirror.example.json` | `tests/test_resource_mirror.py` | Byte-parity check and sync of the packaged `resources/` mirror with required-scope checks |
 | `pwos cmd` | `pwos_cmd.py` | `config/pwos_cmd.example.json` | `tests/test_pwos_cmd_server.py` | Loopback knowledge map, live object lineage and read-only echo panes |
+| `pwos isolated-seat` | `isolated_seat.py` | `config/isolated_seat.example.json` | `tests/test_isolated_seat.py` | Single- and multi-machine WSL zero-context sealed-kit seat deploy planner, sanitized env, preimage edit verifier, and orphan-zero closeout |
+| `pwos learn` | `learn_engine.py` | `config/learn_engine.example.json` | `tests/test_learn_engine.py` | All-aspect-agnostic cross-runtime mirror-parity learning classifier, byte-budget gate, and approval-receipt verifier |
 
 ### Local command console
 
@@ -262,3 +264,10 @@ The three-layer knowledge model takes conceptual inspiration from
 [cmds-llm-wiki](https://github.com/johnfkoo951/cmds-llm-wiki); its code,
 configuration and wiki content are not included here. See
 [design references and their observed license status](THIRD_PARTY_NOTICES.md).
+
+## Universal Install & Architecture Dual-Format Guide (ENG / KOR)
+
+- Standalone interactive HTML (English default + instant `<ENG / KOR>` toggle, 6 native exact SVGs): [`docs/guides/patchwork-os-install-and-architecture-guide.html`](docs/guides/patchwork-os-install-and-architecture-guide.html)
+- 1:1 Mirror-Parity Markdown: [`docs/guides/patchwork-os-install-and-architecture-guide.md`](docs/guides/patchwork-os-install-and-architecture-guide.md)
+- Single- & Multi-Machine WSL Isolated Seat Deploy: [`docs/architecture/isolated-seat-wsl-deploy.md`](docs/architecture/isolated-seat-wsl-deploy.md)
+- 26-Category Visualization Taxonomy: [`docs/architecture/artifact-viz-taxonomy.md`](docs/architecture/artifact-viz-taxonomy.md)

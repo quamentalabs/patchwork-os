@@ -1,0 +1,172 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-isolated-seat-config",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "security_locked_keys",
+    "forbid_parent_repo_access",
+    "forbid_ambient_env_bleed",
+    "require_preimage_answer_edit",
+    "require_kit_sha256_manifest",
+    "require_orphan_zero_closeout",
+    "allow_self_validation",
+    "forbid_bypass_on_readonly_kit",
+    "forbid_drvfs_active_kit",
+    "allowed_topologies",
+    "protected_tmux_globs"
+  ],
+  "forbid_parent_repo_access": true,
+  "forbid_ambient_env_bleed": true,
+  "require_preimage_answer_edit": true,
+  "require_kit_sha256_manifest": true,
+  "require_orphan_zero_closeout": true,
+  "allow_self_validation": false,
+  "forbid_bypass_on_readonly_kit": true,
+  "forbid_drvfs_active_kit": true,
+  "drvfs_prefix_regex": "^/mnt/[a-zA-Z](?:/|$)",
+  "remote_script_prefix": "/tmp/.pwos_seat",
+  "allowed_topologies": [
+    "single_machine_wsl",
+    "multi_machine_ssh_wsl"
+  ],
+  "topology": "single_machine_wsl",
+  "kit_mode": "readonly_audit",
+  "kit_dir_mode_octal": "0700",
+  "max_kit_bytes": 4194304,
+  "tmux_session_prefix": "seat-",
+  "tmux_remain_on_exit": false,
+  "protected_tmux_globs": [
+    "srv-*",
+    "arena-*",
+    "operator-*"
+  ],
+  "single_machine_wsl": {
+    "wsl_executable": "wsl.exe",
+    "distro": "",
+    "arena_root_posix": "/tmp/pwos-seats",
+    "translate_paths_for_pe_binary": true
+  },
+  "multi_machine_ssh_wsl": {
+    "ssh_executable": "ssh",
+    "host_alias": "example-wsl-host",
+    "port": 2222,
+    "jump_host": "",
+    "batch_mode": true,
+    "strict_host_key_checking": "yes",
+    "connect_timeout_seconds": 10,
+    "server_alive_interval_seconds": 15,
+    "arena_root_posix": "/tmp/pwos-seats",
+    "lf_only_base64_stdin": true
+  },
+  "env_strip_vars": [
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "CLAUDECODE",
+    "PARENT_SESSION_ID",
+    "PARENT_WORKSPACE_ROOT"
+  ],
+  "forbidden_kit_names": [
+    ".git",
+    ".env",
+    ".env.local",
+    "id_rsa",
+    "id_ed25519",
+    "credentials.json"
+  ],
+  "forbidden_readonly_flags": [
+    "--yolo",
+    "--dangerously-skip-permissions",
+    "--trust-all-tools",
+    "--bypass"
+  ],
+  "adapters": {
+    "cc": {
+      "binary": "claude",
+      "readonly_argv": [
+        "claude",
+        "-p",
+        "--tools",
+        "",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+        "--output-format",
+        "json"
+      ],
+      "scoped_write_argv": [
+        "claude",
+        "-p",
+        "--permission-mode",
+        "acceptEdits",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+        "--output-format",
+        "json"
+      ],
+      "model_flag": "--model",
+      "effort_flag": "--effort",
+      "supports_stdin_charge": true
+    },
+    "kiro": {
+      "binary": "kiro-cli",
+      "list_models_argv": [
+        "kiro-cli",
+        "chat",
+        "--list-models",
+        "--format",
+        "json"
+      ],
+      "readonly_argv": [
+        "kiro-cli",
+        "chat",
+        "--no-interactive",
+        "--agent-engine",
+        "v3",
+        "--output-format",
+        "stream-json"
+      ],
+      "scoped_write_argv": [
+        "kiro-cli",
+        "chat",
+        "--no-interactive",
+        "--agent-engine",
+        "v3",
+        "--output-format",
+        "stream-json"
+      ],
+      "model_flag": "--model",
+      "effort_flag": "--effort",
+      "require_explicit_model_from_live_catalog": true,
+      "refused_model_aliases": [
+        "auto",
+        "default",
+        ""
+      ],
+      "supports_stdin_charge": false
+    },
+    "custom_cli": {
+      "binary": "agent-cli",
+      "readonly_argv": [
+        "agent-cli",
+        "--read-only",
+        "--json"
+      ],
+      "scoped_write_argv": [
+        "agent-cli",
+        "--workspace-write",
+        "--json"
+      ],
+      "model_flag": "--model",
+      "effort_flag": "--effort",
+      "supports_stdin_charge": true
+    }
+  },
+  "residue_probe_roots": [
+    "$HOME/.claude/projects",
+    "$HOME/.kiro",
+    "$HOME/.codex/sessions",
+    "$HOME/.gemini"
+  ]
+}

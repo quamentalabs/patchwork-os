@@ -22,6 +22,8 @@ DELEGATED_COMMANDS = {
     'zero-hardcoding-lint': 'zero_hardcoding_lint',
     'resource-mirror': 'resource_mirror',
     'cmd': 'pwos_cmd',
+    'isolated-seat': 'isolated_seat',
+    'learn': 'learn_engine',
 }
 
 

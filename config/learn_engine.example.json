@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-learn-config",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "security_locked_keys",
+    "require_explicit_approval",
+    "forbid_direct_index_edit",
+    "max_rule_bytes",
+    "max_skill_md_bytes",
+    "forbidden_ssot_tokens"
+  ],
+  "require_explicit_approval": true,
+  "forbid_direct_index_edit": true,
+  "max_rule_bytes": 18000,
+  "max_skill_md_bytes": 16384,
+  "runtimes": [
+    "cc",
+    "kiro",
+    "codex",
+    "agy",
+    "muse"
+  ],
+  "forbidden_index_filenames": [
+    "MEMORY.md"
+  ],
+  "forbidden_ssot_tokens": [
+    "runtime-private customization manual",
+    "vendor-only frontmatter ssot"
+  ],
+  "forbidden_frontmatter_keys_for_parity": [
+    "disable-model-invocation"
+  ],
+  "classification_rubric": {
+    "rule": {
+      "destination": "config/host-rules.json",
+      "when": "Always-on invariant across all configured runtimes."
+    },
+    "skill": {
+      "destination": "skills/<name>/SKILL.md",
+      "when": "Reusable multi-step workflow backed by deterministic CLI."
+    },
+    "pattern_doc": {
+      "destination": "docs/architecture/<slug>.md",
+      "when": "Deep architectural rationale, procedures, or failure catalog."
+    },
+    "config_gate": {
+      "destination": "config/gates.json",
+      "when": "Deterministic lint/hook check preventing repeat defects."
+    }
+  }
+}
