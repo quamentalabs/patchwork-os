@@ -6,7 +6,7 @@
 
 ## Quickstart: install and run a local process
 
-> **Offline / Air-Gapped Install & Existing-Repo Integration**: See [INSTALL.md](INSTALL.md) for the 4-tier offline/zero-install ladder, headless verification, and multi-family adapter routing, and [docs/architecture/assimilation-protocol.md](docs/architecture/assimilation-protocol.md) for the 7-stage non-destructive assimilation protocol.
+> **`uv`-First Installation & Existing-Repo Integration**: See [INSTALL.md](INSTALL.md) for the recommended `uv venv` + `uv pip install` setup, headless vs interactive verification, and multi-family adapter routing, and [docs/architecture/assimilation-protocol.md](docs/architecture/assimilation-protocol.md) for the 7-stage non-destructive assimilation protocol.
 
 Python 3.11 or newer and Git are required. After receiving repository access, clone and install into a virtual environment outside the checkout. The default installation uses the standard library. For the legacy Windows PTY only, install the `windows-terminal` extra. No vendor AI CLI or account is needed for this example.
 

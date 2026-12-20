@@ -38,7 +38,7 @@ def main() -> int:
 
     installed = Path(patchwork_os.__file__).resolve()
     require(not installed.is_relative_to(checkout),
-            "Install with 'python -m pip install .' in a virtual environment first.")
+            "Install non-editably in an external virtual environment first (uv pip install --python <venv-python> . or python -m pip install .).")
     cli = Path(sysconfig.get_path("scripts")) / ("pwos.exe" if os.name == "nt" else "pwos")
     require(cli.is_file(), "Installed pwos entry point was not found.")
     skill_root = resources.files("patchwork_os").joinpath("resources", "skills")

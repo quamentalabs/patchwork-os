@@ -4,7 +4,7 @@ This protocol defines a repeatable, evidence-grounded procedure for integrating 
 
 The guiding principle is **Synergetic Assimilation + Counterpart Limit Coverage**: keep what `<target_repo>` already solves well, adopt Patchwork-OS modules only where they close concrete gaps, and prove zero unintended edits via preimage/postimage SHA-256 comparison.
 
-> **Prerequisite**: Verify `<patchwork_checkout>` standalone first using repository-root `INSTALL.md` (Tier 0 `PYTHONPATH=src` works offline with zero `pip`, zero `pytest`, and zero writes to `<target_repo>`). Full repository assimilation requires a source checkout (a wheel-only install omits `INSTALL.md`, `tests/`, and root lint/matrix templates).
+> **Prerequisite**: Provision an isolated external `uv` virtual environment (`uv venv <venv_dir>` + `uv pip install --python <venv_py> "<patchwork_checkout>[dev]"`) and verify `<patchwork_checkout>` standalone via repository-root `INSTALL.md` before touching `<target_repo>`. Keep the venv outside both repositories so `<target_repo>`'s own Python environment has zero dependency drift. Full repository assimilation requires a source checkout.
 
 ---
 
@@ -56,7 +56,7 @@ print(f"PREIMAGE_OK files={len(manifest)} head={git_head}")
 Inspect `<target_repo>` and the host environment (read-only):
 - **Existing instruction & steering files**: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.kiro/steering/*.md`, `.muse/AGENTS.md`, `.cursorrules`, or equivalent project rule files.
 - **Existing hooks & skills**: `.claude/settings.json`, `hooks.json`, `.git/hooks/*`, `.agents/skills/*`, `.claude/skills/*`, `skills/*`.
-- **Host capabilities**: OS, offline vs online status, whether `pip`/`pytest` exist, TTY vs headless mode, installed CLI adapters, and distinct `(adapter_id, model_family, model_id)` entries available per adapter.
+- **Host capabilities**: OS, `uv` availability (note `uv venv` is pip-less by design), TTY vs headless mode, installed CLI adapters, and distinct `(adapter_id, model_family, model_id)` entries available per adapter.
 
 ### Stage 3 — Synergy vs Counterpart-Limit Classification Matrix
 
@@ -85,7 +85,27 @@ Classify every candidate subsystem into one explicit disposition before touching
    - Default to `KEEP_TARGET` / `DEFER_CONFLICT` until an explicit structured JSON diff (adding only non-colliding hook entries) is reviewed and approved. Never clobber existing hooks.
 3. **Colliding skills (`skills/<name>/SKILL.md`, `.agents/skills/<name>/SKILL.md`)**:
    - **Default policy is `KEEP_TARGET` (preserve colliding target skill byte-for-byte, zero overwrite).**
-   - Non-colliding `pwos-*` skills may be referenced directly from `<patchwork_checkout>/skills/` or copied into `<target_repo>`'s active skill root (matching the target's existing layout: `.agents/skills/`, `.claude/skills/`, or `skills/`), skipping any existing colliding directory.
+   - Non-colliding `pwos-*` skills may be referenced read-only from `<patchwork_checkout>/skills/` or copied non-destructively (never bare `cp -r`) into `<target_repo>`'s active skill root (`.agents/skills/`, `.claude/skills/`, or `skills/`), skipping any colliding directory:
+
+```sh
+python3 -X utf8 -B -c '
+import shutil, sys
+from pathlib import Path
+src_root, dst_root = Path(sys.argv[1]), Path(sys.argv[2])
+dst_root.mkdir(parents=True, exist_ok=True)
+copied, skipped = [], []
+for item in sorted(src_root.iterdir()):
+    if not item.is_dir() or not (item / "SKILL.md").is_file():
+        continue
+    dst = dst_root / item.name
+    if dst.exists():
+        skipped.append(item.name)
+    else:
+        shutil.copytree(item, dst)
+        copied.append(item.name)
+print(f"SKILLS_SYNC copied={len(copied)} skipped_collisions={skipped}")
+' <patchwork_checkout>/skills <target_repo>/skills
+```
    - Only if the operator explicitly requests merging a colliding skill, generate a reviewable unified diff in `<scratch_dir>/skill_merge.patch` and apply it only after approval.
 4. **Private `.patchwork/` isolation (without dirtying `<target_repo>/.gitignore`)**:
    - If running `pwos --root <target_repo> init`, exclude `.patchwork/` locally via `<target_repo>/.git/info/exclude` (so `<target_repo>` stays clean even when it has no tracked `.gitignore`) and lock permissions on POSIX:
@@ -96,7 +116,7 @@ Classify every candidate subsystem into one explicit disposition before touching
 
 ### Stage 5 — Selective Modular Adoption & Capability-Based Routing
 
-1. **Offline/Zero-Install Wiring**: Invoke Patchwork-OS modules directly via `PYTHONPATH=<patchwork_src> python3 -X utf8 -B -m patchwork_os.cli ...` (Tier 0) without altering `<target_repo>`'s Python dependencies.
+1. **Isolated `uv` Venv Wiring (Zero Target-Venv Pollution)**: Invoke Patchwork-OS via the external `<venv_dir>/bin/pwos` (or `<venv_py> -m patchwork_os.cli`, with `PYTHONPATH=<patchwork_src>` as a zero-install fallback) so `<target_repo>`'s own Python dependencies remain completely untouched. Never call bare `pip` inside a `uv`-managed venv; always use `uv pip install --python <venv_py> ...`.
 2. **Capability Routing (Adapter vs `model_family` Decoupling)**: Pass the host's observed `(adapter_id, model_family, model_id)` inventory into `patchwork_os.deploy_cli.resolve_adapter_capabilities()` (see exact invocation and coverage grade table in `INSTALL.md` Section 4):
    - A host with 1 or 2 CLI binaries exposing `>= 3` distinct `model_family` values achieves `full_cross_family` (`composer != validator != synthesizer`).
    - Fewer distinct families degrade explicitly (`partial_cross_family`, `degraded_same_family_distinct_session`, or `single_family_only` with `cross_family_verified: false`); identical `(adapter_id, model_family, model_id)` self-validation fails closed (`SELF_VALIDATION_FORBIDDEN`).
@@ -118,12 +138,21 @@ matrix = load_runtime_customization_matrix(Path(sys.argv[1]))
 budget = matrix["ssot_policy"]["common_denominator_rule_bytes"]
 rule_text = Path(sys.argv[2]).read_text(encoding="utf-8")
 res_budget = check_projection_byte_budget(rule_text, max_bytes=budget, runtime_id=sys.argv[3])
-res_fm = check_frontmatter_portability({"name": "sample", "disable-model-invocation": False}, matrix)
-print(json.dumps({"budget": res_budget, "frontmatter": res_fm}, indent=2))
-assert res_budget["ok"] and res_fm["ok"]
+fm_findings = []
+target_root = Path(sys.argv[2]).parent
+for sk in sorted(target_root.rglob("SKILL.md")):
+    if ".git" in sk.parts:
+        continue
+    head = sk.read_text(encoding="utf-8", errors="ignore")[:1024]
+    dmi = "disable-model-invocation: true" in head.lower()
+    chk = check_frontmatter_portability({"name": sk.parent.name, "disable-model-invocation": dmi}, matrix)
+    if not chk["ok"]:
+        fm_findings.extend(chk["findings"])
+print(json.dumps({"budget": res_budget, "frontmatter_findings": fm_findings}, indent=2))
+assert res_budget["ok"] and not fm_findings
 ' <scratch_dir>/target-runtime-matrix.json <target_repo>/AGENTS.md target-runtime
 ```
-3. **Target-scoped anti-hardcoding & hook-sprawl lint**: Do **not** pass `<patchwork_checkout>/config/zero_hardcoding_lint.example.json` directly against `<target_repo>` (its `source_roots: ["src/patchwork_os"]` and `hook_roots: [".claude/helpers"]` are specific to Patchwork-OS and will fail with `SC001_REQUIRED_ROOT_MISSING`). Instead, **copy `<patchwork_checkout>/config/zero_hardcoding_lint.example.json` to `<scratch_dir>/target-lint.json`** (preserving its required header, `security_locked_keys`, `repo_root`, and `runtime_prefixes`), then edit only `hardcode.source_roots` (e.g., `["src"]`) and `hook_sprawl.hook_roots` / `optional_roots` to match `<target_repo>`'s real layout, and run:
+3. **Target-scoped anti-hardcoding & hook-sprawl lint**: Do **not** pass `<patchwork_checkout>/config/zero_hardcoding_lint.example.json` directly against `<target_repo>` (its `source_roots: ["src/patchwork_os"]` and `hook_roots: [".claude/helpers", "scripts/hooks", "hooks"]` are specific to Patchwork-OS and will fail with `SC001_REQUIRED_ROOT_MISSING`). Instead, **copy `<patchwork_checkout>/config/zero_hardcoding_lint.example.json` to `<scratch_dir>/target-lint.json`** (preserving its required header, `security_locked_keys`, `repo_root`, and `runtime_prefixes`), set `hardcode.source_roots` to `<target_repo>`'s real source dirs (e.g., `["src"]`), and align `hook_sprawl.hook_roots` and `hook_sprawl.optional_roots` together (if `<target_repo>` has no hook-script directories yet, set **both** `hook_roots: []` and `optional_roots: []` so `OPTIONAL_ROOT_NOT_IN_SCOPE` is never triggered), then run:
    ```sh
    PYTHONPATH=<patchwork_src> python3 -X utf8 -B -m patchwork_os.cli zero-hardcoding-lint      --config-json <scratch_dir>/target-lint.json --set repo_root=<target_repo> all
    ```
@@ -155,18 +184,16 @@ for p in sorted(target.rglob("*")):
         unexpected_added.append(rel)
 assert not unexpected and not unexpected_added, f"UNEXPECTED_CHANGES:modified={unexpected}:added={unexpected_added}"
 print(f"POSTIMAGE_VERIFIED untouched={len(pre) - len(approved)} unexpected_modified=0 unexpected_added=0")
-' <target_repo> <scratch_dir>/preimage_manifest.json
+' <target_repo> <scratch_dir>/preimage_manifest.json [approved_rel_path_1 ...]
 ```
-2. **Run verification (pytest if available; stdlib fallback on air-gapped hosts)**:
+*(Pass any intentionally modified or newly added relative paths—such as copied `skills/pwos-*/SKILL.md`—as trailing arguments after `preimage_manifest.json`.)*
+2. **Run verification (via isolated `uv` venv `pytest` + CLI gates)**:
    - Run `<target_repo>`'s own test suite if present (if `<target_repo>` has no test suite yet, record `target_tests: absent` explicitly).
-   - If `pytest` is installed: `PYTHONPATH=<patchwork_src> python3 -X utf8 -B -m pytest -q <patchwork_checkout>/tests/test_cold_install_and_assimilation_stress.py`.
-   - If `pytest` is **absent** (pure-stdlib offline host): run the zero-dependency verification commands:
+   - Run the Patchwork-OS assimilation stress suite from the isolated `uv` venv (`<venv_py>`, installed via `uv pip install --python <venv_py> "<patchwork_checkout>[dev]"`):
      ```sh
-     cd <patchwork_checkout>
-     PYTHONPATH=src python3 -X utf8 -B -m unittest discover -s tests -p "test_deploy_plan_contract.py"
-     PYTHONPATH=src python3 -X utf8 -B -m patchwork_os.cli zero-hardcoding-lint --config-json config/zero_hardcoding_lint.example.json all
-     PYTHONPATH=src python3 -X utf8 -B -m patchwork_os.cli resource-mirror --config-json config/resource_mirror.example.json check
+     <venv_py> -X utf8 -B -m pytest -q <patchwork_checkout>/tests/test_cold_install_and_assimilation_stress.py
      ```
+   - *(Fallback if running zero-install without `pytest`)*: run `PYTHONPATH=<patchwork_src> python3 -X utf8 -B -m unittest discover -s <patchwork_checkout>/tests -p "test_deploy_plan_contract.py"` plus `zero-hardcoding-lint` and `resource-mirror check`.
 3. **Confirm rollback readiness**: Keep `<scratch_dir>/preimage_manifest.json` and `<scratch_dir>/preimage_dirty_backup` until the operator signs off on the integration.
 
 ---
@@ -181,7 +208,7 @@ Every item below reflects an empirically observed failure mode caught during iso
 | `single-runtime-spec-as-ssot` | Treating one runtime's customization guide as the repository SSoT breaks parity on other runtimes | Declare all runtime limits in one `runtime-customization-matrix` JSON; demote vendor guides to constraint inputs |
 | `cross-runtime-frontmatter-vanish` | Setting `disable-model-invocation: true` hides skills completely on model-discovered runtimes | Run `check_frontmatter_portability()` before publishing shared skills |
 | `adapter-count-conflated-with-family-diversity` | Blocking cross-family workflows solely because fewer than 3 CLI binaries exist, even when one adapter hosts multiple distinct model families | Evaluate independence on `(adapter_id, model_family, model_id)` via `verify_cross_family_capability_routing()` |
-| `offline-pip-build-isolation-trap` | Running `pip install .` or `uv pip install --no-build-isolation` in an air-gapped minimal venv fails fetching or importing `setuptools` | Use Tier 0 `PYTHONPATH=src` or Tier 1 external `../wheelhouse` install paths |
+| `bare-pip-in-uv-venv-and-editable-mismatch` | Running `python -m pip` inside a pip-less `uv venv` fails with `No module named pip`; running `examples/local_echo.py` against an editable `-e .` install fails the packaged-resources check | Route all installs through `uv pip install --python <venv-python> ".[dev]"` (non-editable for `local_echo.py` verification; `-e` for source dev) |
 | `headless-doctor-false-alarm` | Treating `pwos doctor` `INTERACTIVE_TERMINAL_UNAVAILABLE` in a non-TTY subprocess as an installation failure | Separate headless core gates (`zero-hardcoding-lint`, `cmd doctor/smoke`, `unittest`/`pytest`) from interactive PTY attach |
 | `destructive-unmanaged-overwrite` | Overwriting pre-existing `AGENTS.md`, `CLAUDE.md`, JSON hook configs, colliding skills, or dirty work via `git reset` | Snapshot all files + dirty backup in Stage 1; keep colliding targets intact by default; never use `git reset --hard` on dirty trees |
 | `ephemeral-ssh-popen-daemon` | Launching a loopback server inside a one-shot SSH session causes silent server death on exit, or collides with `ck2-*` pane filters | Run in a detached supervisor/`tmux` session under a non-colliding `srv-*` namespace |

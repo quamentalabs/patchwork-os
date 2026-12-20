@@ -258,3 +258,49 @@ def test_t7_all_inline_python_snippets_in_docs_compile_cleanly() -> None:
             compile(code, f"{doc.name}:snippet#{idx}", "exec")
             total_snippets += 1
     assert total_snippets >= 4
+
+
+def test_t8_uv_pipless_venv_symlink_and_local_echo_contract(tmp_path: Path) -> None:
+    """Verify uv-first dev extra, symlink-safe local_echo, and pip-less uv venv CLI execution."""
+    import shutil
+
+    pp_txt = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'dev = ["pytest>=8.0"]' in pp_txt
+
+    le_txt = (REPO_ROOT / "examples" / "local_echo.py").read_text(encoding="utf-8")
+    assert "Path(sys.executable).resolve()" not in le_txt
+    assert "uv pip install" in le_txt
+
+    uv_bin = shutil.which("uv")
+    if not uv_bin:
+        return
+
+    venv_dir = tmp_path / "uv_pipless_venv"
+    cp_v = subprocess.run(
+        [uv_bin, "venv", str(venv_dir)],
+        capture_output=True, text=True, timeout=60, creationflags=NO_WIN,
+    )
+    assert cp_v.returncode == 0, cp_v.stdout + cp_v.stderr
+
+    v_py = venv_dir / ("Scripts" if os.name == "nt" else "bin") / ("python.exe" if os.name == "nt" else "python")
+    assert v_py.exists()
+
+    # Confirm uv venv is pip-less by design and symlinked interpreter runs Tier-0 CLI cleanly
+    cp_pip = subprocess.run(
+        [str(v_py), "-X", "utf8", "-B", "-c", "import importlib.util; print(importlib.util.find_spec('pip') is None)"],
+        capture_output=True, text=True, timeout=30, creationflags=NO_WIN,
+    )
+    assert cp_pip.returncode == 0 and cp_pip.stdout.strip() == "True"
+
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(REPO_ROOT / "src")
+    cp_cli = subprocess.run(
+        [
+            str(v_py), "-X", "utf8", "-B", "-m", "patchwork_os.cli",
+            "zero-hardcoding-lint",
+            "--config-json", str(REPO_ROOT / "config" / "zero_hardcoding_lint.example.json"),
+            "all",
+        ],
+        cwd=str(REPO_ROOT), env=env, capture_output=True, text=True, timeout=60, creationflags=NO_WIN,
+    )
+    assert cp_cli.returncode == 0, cp_cli.stdout + cp_cli.stderr
