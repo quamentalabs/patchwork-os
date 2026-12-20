@@ -33,23 +33,72 @@ via `kiro-cli chat --list-models --format json`) achieves `full_cross_family` se
   3. Launch with explicit model & engine: `kiro-cli chat --no-interactive --model <explicit> --agent-engine v3 --output-format stream-json`.
   4. Never pass `--trust-all-tools` on `readonly_audit` sealed kits (`BYPASS_ON_READONLY_REFUSED`).
 
-## 3. Eight-Stage Canonical Procedure
+## 3. Eight-Stage Canonical Procedure (Exact Runnable CLI Commands)
 
-1. **Stage 1 — Pre-Flight & Topology Check**: Verify `tmux`, adapter binaries, live model catalogs, and free memory; verify `uv` virtual environments live outside the sealed kit when Python tooling is needed.
-2. **Stage 2 — Capability Routing**: Resolve `(adapter_id, model_family, model_id)` per role via `pwos isolated-seat route-inventory`, enforcing `SELF_VALIDATION_FORBIDDEN`.
-3. **Stage 3 — Sealed-Kit Materialization (`0700`)**: Copy `charge.md`, preimage-seeded `task_result.md`, and EVERY declared read-only input file directly INSIDE `inputs/` inside the seat `cwd` (zero parent-relative paths, zero symlinks outside `cwd`). Emit `kit_manifest.json` with SHA-256 hashes.
-4. **Stage 4 — Environment Sanitization**: Wrap execution with `env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u NO_PROXY -u CLAUDECODE ... LC_ALL=C.UTF-8` so parent proxy, session, and instruction-file ambient state cannot bleed into the seat.
+`pwos isolated-seat` is the deterministic **planner, kit sealer, runner-script emitter, and
+post-run verifier** (dry-run by default; it never opens remote sockets or starts processes on
+its own). The operator or an explicit outer supervisor invokes the emitted `transport_argv`
+and runner script after inspecting the plan.
+
+1. **Stage 1 — Pre-Flight, Remote Host Prereqs & Topology Config**:
+   - Verify `tmux`, adapter CLI binaries (`claude`, `kiro-cli`, or custom CLI), and auth status on the execution host (local WSL2 or remote Linux/WSL host B).
+   - For `multi_machine_ssh_wsl`: pre-register host B in `~/.ssh/known_hosts` (e.g. `ssh-keyscan -p <port> <host> >> ~/.ssh/known_hosts`) so `BatchMode=yes` + `StrictHostKeyChecking=yes` succeeds non-interactively, configure SSH key auth in `~/.ssh/config` for `host_alias`, and configure `multi_machine_ssh_wsl` in your config JSON:
+     ```json
+     "multi_machine_ssh_wsl": {
+       "ssh_executable": "ssh",
+       "host_alias": "worker-wsl-host",
+       "port": 2222,
+       "jump_host": "",
+       "batch_mode": true,
+       "strict_host_key_checking": "yes",
+       "connect_timeout_seconds": 10,
+       "server_alive_interval_seconds": 15,
+       "arena_root_posix": "/tmp/pwos-seats",
+       "lf_only_base64_stdin": true
+     }
+     ```
+   - Verify `uv` virtual environments live outside the sealed kit when Python tooling is needed.
+2. **Stage 2 — Capability Routing (`cc` + Multi-Family `kiro` + Extensible)**:
+   - Run:
+     ```bash
+     python3 -m patchwork_os isolated-seat --config-json config/isolated_seat.example.json        route-inventory --inventory-json inventory.json
+     ```
+   - Backed internally by `patchwork_os.deploy_cli.resolve_adapter_capabilities()`, verifying `SELF_VALIDATION_FORBIDDEN` and reporting `full_cross_family` when distinct model families >= roles even on 2 CLI binaries.
+3. **Stage 3 — Sealed-Kit Materialization (`0700`)**:
+   - Run:
+     ```bash
+     python3 -m patchwork_os isolated-seat --config-json config/isolated_seat.example.json        seal-kit --kit-dir /tmp/pwos-seats/w01/s01 --charge-file charge.md        --input-file evidence_a.txt --result-filename task_result.md
+     ```
+   - Copies `charge.md`, preimage-seeded `task_result.md`, and EVERY declared read-only input directly inside `<kit-dir>/inputs/` (zero symlinks, zero `../` parent paths) and writes `kit_manifest.json` with SHA-256 digests.
+4. **Stage 4 — Environment Sanitization & Exact Runner Emission**:
+   - Run (single-machine local WSL2):
+     ```bash
+     python3 -m patchwork_os isolated-seat --config-json config/isolated_seat.example.json        plan-launch --wave-id w01 --seat-id s01 --adapter cc --model <explicit-model>        --emit-runner-script /tmp/pwos-seats/w01/s01/run_seat.sh
+     ```
+   - For multi-machine SSH->WSL, add `--set topology=multi_machine_ssh_wsl --set multi_machine_ssh_wsl.host_alias=<alias>`.
+   - The emitted command wraps execution with the COMPLETE configured `env_strip_vars` list:
+     `env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u NO_PROXY -u CLAUDECODE -u PARENT_SESSION_ID -u PARENT_WORKSPACE_ROOT LC_ALL=C.UTF-8`
+     so ambient proxy, parent session, and instruction-file state cannot bleed into the seat.
 5. **Stage 5 — Detached Zero-Zombie `tmux` Launch (`seat-<wave>--<seat>`)**:
-   - Force `tmux set-option -p -t "$TMUX_PANE" remain-on-exit off` on line 1.
-   - Run the CLI inside an isolated subshell `( cli_cmd )` so `exit N`, `exec`, or `set -e` always records the exact exit code before atomically publishing `seat.meta.json`.
+   - Review `transport_argv` and `run_seat.sh`, then launch detached:
+     - Single-machine WSL2: `wsl.exe -e tmux new-session -d -s seat-w01--s01 -c /tmp/pwos-seats/w01/s01 bash /tmp/pwos-seats/w01/s01/run_seat.sh`
+     - Multi-machine SSH->WSL: copy the `0700` kit to host B and pipe LF-only base64 launch script via the emitted `ssh -o BatchMode=yes ...` command.
+   - `run_seat.sh` forces `tmux set-option -p -t "$TMUX_PANE" remain-on-exit off` on line 1, runs the CLI inside an isolated subshell `( cli_cmd )` to capture exact exit code `_rc`, and atomically writes `seat.meta.json`.
    - Use exact `tmux` targets: `=seat-<wave>--<seat>` for session verbs (`has-session`, `kill-session`) and trailing colon `=seat-<wave>--<seat>:` for pane verbs (`capture-pane`, `display-message`).
-6. **Stage 6 — Non-Intrusive Event-Driven Wait**: Watch `seat.meta.json` / `done.json` via canonical watcher (`pwos wait-decision` / event waiter); never spin shell `sleep` loops; inspect `tmux capture-pane` on anomaly or quota limit.
+6. **Stage 6 — Non-Intrusive Event-Driven Wait**:
+   - Wait for `seat.meta.json` / `done.json` or use the built-in top-level `pwos wait-decision` command (a built-in `cli.py` verb alongside the 12 delegated subsystems); never spin shell `sleep` loops; inspect `tmux capture-pane -p -t =seat-w01--s01:` on anomaly or quota limit.
 7. **Stage 7 — Contamination, Edit-Proof & Residue Verification**:
-   - Confirm `task_result.md` SHA-256 differs from `answer_preimage_sha256` (`ANSWER_UNEDITED_PREIMAGE`).
-   - Confirm every `readonly_input` SHA-256 is unchanged (`KIT_INPUT_MUTATED`).
-   - Confirm parent repository status preimage equals postimage (`PARENT_TREE_CONTAMINATED`).
-   - Run `pwos isolated-seat render-residue-probe` to audit runtime session directories for arena references.
-8. **Stage 8 — Orphan-Zero Closeout & Reap**: Verify `session_id` + `session_created`, detached state, and protected globs (`srv-*`, `arena-*`, `operator-*`) before killing only owned `seat-*` sessions and removing temp kits (`orphan_count == 0`).
+   - Run:
+     ```bash
+     python3 -m patchwork_os isolated-seat --config-json config/isolated_seat.example.json        verify-result --kit-dir /tmp/pwos-seats/w01/s01        --manifest /tmp/pwos-seats/w01/s01/kit_manifest.json        --parent-preimage "$(git status --porcelain)"        --parent-postimage "$(git status --porcelain)"        --session-name seat-w01--s01
+     ```
+   - Refuses `ANSWER_UNEDITED_PREIMAGE`, `KIT_INPUT_MUTATED`, `PARENT_TREE_CONTAMINATED`, and `ORPHAN_SESSION_REMAINING`.
+   - Emit and run the read-only host residue audit:
+     ```bash
+     python3 -m patchwork_os isolated-seat --config-json config/isolated_seat.example.json        render-residue-probe --arena-marker pwos-seats > /tmp/residue_probe.sh && bash /tmp/residue_probe.sh
+     ```
+8. **Stage 8 — Orphan-Zero Closeout & Reap**:
+   - Confirm `tmux has-session -t =seat-w01--s01` is gone (or reap only owned `seat-*` sessions via `tmux kill-session -t =seat-w01--s01` while protecting `srv-*`, `workspace-*`, `operator-*`), remove `/tmp/pwos-seats/w01/s01`, and verify `ORPHAN_SESSION_REMAINING` does not trigger (`orphan_count == 0`).
 
 ## 4. Ten Hard Rules & Requirements (`R1..R10`)
 
@@ -62,12 +111,16 @@ via `kiro-cli chat --list-models --format json`) achieves `full_cross_family` se
 - **R7 (Preimage Edit Proof)**: Seed `task_result.md` with a recorded SHA-256 preimage and refuse unchanged output (`ANSWER_UNEDITED_PREIMAGE`).
 - **R8 (Parent-Child Lease Prefix Isolation)**: Parent sessions must never claim `.scratch/session-state/<owner>` or `.../tasks` (`RESULT_LEASE_REFUSED`).
 - **R9 (Tmux Namespace Separation)**: Owned seats use `seat-<wave>--<seat>`; long-lived services use `srv-*` and operator sessions use `arena-*` / `operator-*` and are protected from reap.
-- **R10 (Explicit Model Catalog Pinning)**: Multi-family CLI adapters must resolve models against their live catalog (`--list-models --format json`) and refuse `auto`/`default`.
+- **R10 (Explicit Model Catalog Pinning)**: Multi-family CLI adapters must resolve models against their live catalog (`--list-models --format json`) and refuse `auto`/`default` (`MODEL_EXPLICIT_REQUIRED`, `MODEL_NOT_IN_LIVE_CATALOG`).
 
-## 5. Fourteen Empirical Patterns & Antipatterns Catalog
+## 5. Patterns & Antipatterns Catalog (4 Core Patterns + 14 Measured Antipatterns)
 
-| ID | Class | Failure Mode / Mechanism | Deterministic Remedy |
+| ID | Class | Mechanism / Failure Mode | Deterministic Contract / Remedy |
 | :--- | :--- | :--- | :--- |
+| `sealed-kit-in-cwd-copy` | Pattern | Copy every declared input into `<seat_dir>/inputs/` with `0700` dir & SHA-256 manifest. | Enforced by `pwos isolated-seat seal-kit`; guarantees identical reads across restricted adapters. |
+| `capability-decoupled-multi-family-routing` | Pattern | Route by `(adapter_id, model_family, model_id)` rather than CLI binary count. | Enforced by `pwos isolated-seat route-inventory`; 2 binaries with 3 families achieve `full_cross_family`. |
+| `zero-zombie-subshell-meta-publish` | Pattern | `remain-on-exit off` + subshell `( cli )` + atomic `seat.meta.json` rename. | Emitted by `plan-launch --emit-runner-script`; captures exit codes even under `set -e` / `exec`. |
+| `lf-base64-ssh-stdin-transport` | Pattern | Encode multi-line remote commands as LF-only base64 piped over SSH stdin. | Immune to Windows CRLF (`pipefail`), shell metacharacters, and OpenSSH quote stripping. |
 | `drvfs-path-passed-to-windows-binary` | Antipattern | Passing `/mnt/c/...` to a PE binary causes immediate exit (`Settings file not found`). | Keep active kits on native Linux `/tmp/...`; translate via `wslpath -w` only for PE binaries. |
 | `context-outside-seat-cwd` | Antipattern | Relative `../context` or symlink outside seat `cwd` fails restricted read tools. | `build_sealed_kit` copies all declared files into `<seat_dir>/inputs/` and refuses symlinks. |
 | `parent-env-and-rules-bleed` | Antipattern | Ambient `CLAUDECODE`, proxy, or parent repo rules leak into an independent seat. | Launch via `env -u ...`, isolated cwd, `--strict-mcp-config`, `--disable-slash-commands`. |

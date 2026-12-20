@@ -344,6 +344,7 @@ def render_seat_launch_plan(
         "seat_argv": full_inner_argv,
         "tmux_exact_session_target": f"={session_name}",
         "tmux_exact_pane_target": f"={session_name}:",
+        "runner_script": runner_script,
         "runner_script_sha256": _sha256_bytes(runner_script.encode("utf-8")),
         "runner_script_lf_only": "\r" not in runner_script,
     }
@@ -441,6 +442,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_plan.add_argument("--model", default="model-a")
     p_plan.add_argument("--effort", default="high")
     p_plan.add_argument("--kit-mode", default=None)
+    p_plan.add_argument("--emit-runner-script", default=None, help="Optional path to write the LF-only tmux runner script")
+    p_seal = sub.add_parser("seal-kit")
+    p_seal.add_argument("--kit-dir", required=True)
+    p_seal.add_argument("--charge-file", required=True)
+    p_seal.add_argument("--input-file", dest="input_files", action="append", default=[])
+    p_seal.add_argument("--result-filename", default="task_result.md")
+    p_ver = sub.add_parser("verify-result")
+    p_ver.add_argument("--kit-dir", required=True)
+    p_ver.add_argument("--manifest", required=True)
+    p_ver.add_argument("--parent-preimage", default="clean")
+    p_ver.add_argument("--parent-postimage", default="clean")
+    p_ver.add_argument("--session-name", default=None)
+    p_ver.add_argument("--live-session", dest="live_sessions", action="append", default=[])
     p_route = sub.add_parser("route-inventory")
     p_route.add_argument("--inventory-json", required=True)
     p_probe = sub.add_parser("render-residue-probe")
@@ -471,8 +485,34 @@ def main(argv: Sequence[str] | None = None) -> int:
                 effort=args.effort,
                 kit_mode=args.kit_mode,
             )
-            print(json.dumps(plan, ensure_ascii=False, indent=2))
+            if args.emit_runner_script:
+                Path(args.emit_runner_script).write_bytes(plan["runner_script"].encode("utf-8"))
+            out = {k: v for k, v in plan.items() if k != "runner_script"}
+            print(json.dumps(out, ensure_ascii=False, indent=2))
             return 0
+        if args.cmd == "seal-kit":
+            charge_text = Path(args.charge_file).read_text(encoding="utf-8")
+            manifest = build_sealed_kit(
+                kit_dir=Path(args.kit_dir),
+                charge_text=charge_text,
+                input_files=[Path(x) for x in args.input_files],
+                result_filename=args.result_filename,
+                cfg=cfg,
+            )
+            print(json.dumps(manifest, ensure_ascii=False, indent=2))
+            return 0
+        if args.cmd == "verify-result":
+            manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+            ver = verify_isolated_seat_result(
+                kit_dir=Path(args.kit_dir),
+                manifest=manifest,
+                parent_preimage_status=args.parent_preimage,
+                parent_postimage_status=args.parent_postimage,
+                live_tmux_sessions=args.live_sessions,
+                session_name=args.session_name,
+            )
+            print(json.dumps(ver, ensure_ascii=False, indent=2))
+            return 0 if ver["ok"] else 2
         if args.cmd == "route-inventory":
             inv = json.loads(Path(args.inventory_json).read_text(encoding="utf-8"))
             res = resolve_adapter_capabilities(inv)

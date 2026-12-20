@@ -193,3 +193,41 @@ def test_forbidden_marker_and_two_adapter_three_family_routing(tmp_path: Path, c
     assert out["routing"]["coverage_grade"] == "full_cross_family"
     assert out["routing"]["distinct_adapters"] == 2
     assert out["routing"]["distinct_families"] == 3
+
+
+def test_cli_seal_kit_emit_runner_and_verify_result_roundtrip(tmp_path: Path, capsys) -> None:
+    charge = tmp_path / "charge.md"
+    charge.write_text("# Audit\nInspect inputs/doc.txt.\n", encoding="utf-8")
+    doc = tmp_path / "doc.txt"
+    doc.write_text("immutable body\n", encoding="utf-8")
+    kit_dir = tmp_path / "kit01"
+    runner_sh = tmp_path / "run_seat.sh"
+
+    assert cli.main([
+        "isolated-seat", "--config-json", str(CFG_PATH),
+        "seal-kit", "--kit-dir", str(kit_dir),
+        "--charge-file", str(charge), "--input-file", str(doc),
+    ]) == 0
+    manifest = json.loads(capsys.readouterr().out)
+    assert manifest["manifest_sha256"].startswith("sha256:")
+
+    assert cli.main([
+        "isolated-seat", "--config-json", str(CFG_PATH),
+        "plan-launch", "--wave-id", "w02", "--seat-id", "s01",
+        "--adapter", "cc", "--model", "family-a-1",
+        "--emit-runner-script", str(runner_sh),
+    ]) == 0
+    capsys.readouterr()
+    assert runner_sh.is_file() and "remain-on-exit off" in runner_sh.read_text(encoding="utf-8")
+
+    # Edit answer and verify-result via CLI
+    (kit_dir / "task_result.md").write_text("# Findings\nVerified.\n", encoding="utf-8")
+    assert cli.main([
+        "isolated-seat", "--config-json", str(CFG_PATH),
+        "verify-result", "--kit-dir", str(kit_dir),
+        "--manifest", str(kit_dir / "kit_manifest.json"),
+        "--parent-preimage", "clean", "--parent-postimage", "clean",
+        "--session-name", "seat-w02--s01",
+    ]) == 0
+    ver = json.loads(capsys.readouterr().out)
+    assert ver["ok"] is True

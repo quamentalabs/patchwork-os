@@ -37,6 +37,15 @@
 
 ## 2. OS-Agnostic Installation: Windows, WSL2, macOS, Linux (OS별 범용 설치)
 
+### Step 0: Acquire Repository & Invoke Pattern (저장소 취득 및 실행 경로)
+
+```bash
+git clone <repository-url> patchwork-os && cd patchwork-os
+```
+
+- After `uv pip install -e ".[dev]"`, invoke commands either through the venv entry script (`.venv/bin/pwos ...` on Linux/WSL/macOS, `.venv\Scripts\pwos.exe ...` on Windows) or portably via `.venv/bin/python -B -m patchwork_os ...` (no shell activation required).
+- *(한국어)* `uv pip install -e ".[dev]"` 이후 가상환경을 활성화하지 않아도 `.venv/bin/pwos`(Windows `.venv\Scripts\pwos.exe`) 또는 `.venv/bin/python -B -m patchwork_os ...`로 12개 서브시스템을 즉시 실행할 수 있습니다.
+
 | OS / Surface | `uv`-First Isolated Venv Install | Direct Zero-Install Check | Key OS Guardrail |
 | :--- | :--- | :--- | :--- |
 | **Windows (PowerShell)** | `uv venv .venv --python 3.12` then `uv pip install --python .venv/Scripts/python.exe -e ".[dev]"` | `$env:PYTHONPATH="src"; python -X utf8 -B -m patchwork_os doctor` | Always pass `CREATE_NO_WINDOW` and `shell=False`; avoid PS 5.1 `&&` chaining. |
@@ -48,13 +57,16 @@
 
 - **Precedence**: `config-json` (Layer 1 baseline + `security_locked_keys`) < `input-json` (Layer 2 overlay) < `--set key=value` (Layer 3 targeted override) -> Fail-Closed Lock Gate (`LOCKED_KEY_OVERRIDE_REFUSED`, `UNKNOWN_SCHEMA_KEY`, SHA-256 provenance).
 - **Stages**: `S1 Snapshot & Inventory` -> `S2 Capability Gap Map` -> `S3 Boundary Lock` -> `S4 Isolated Staging` -> `S5 Cross-Family Verification` -> `S6 Rollback-Safe Merge (CAS)` -> `S7 Closed-Loop Audit`.
+- *(한국어)* 모든 서브시스템은 `config-json < input-json < --set` 3계층 우선순위와 `security_locked_keys` 잠금을 공유하며, 기존 저장소를 파괴하지 않는 7단계 비파괴 흡수 절차(`S1~S7`)로 점진 통합합니다.
 
 ## 4. Single- & Multi-Machine WSL Zero-Context Isolated Seat Deploy (WSL 격리 시트 배포)
 
+- **CLI Verbs**: `pwos isolated-seat` provides `contract`, `route-inventory`, `seal-kit`, `plan-launch --emit-runner-script`, `verify-result`, and `render-residue-probe`. Built-in top-level `pwos wait-decision` waits on decision ledgers.
 - **Single-Machine (`single_machine_wsl`)**: Windows host -> `wsl.exe -e tmux new-session -d -s seat-<wave>--<seat>` -> native Linux `/tmp/pwos-seats/<wave>/<seat>` (`0700`).
-- **Multi-Machine (`multi_machine_ssh_wsl`)**: Host A -> `ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -p <port>` (LF-only base64 stdin) -> remote Linux/WSL `/tmp/pwos-seats/<wave>/<seat>` (`0700`).
-- **Core Refusal Codes**: `DRVFS_ACTIVE_KIT_FORBIDDEN`, `KIT_SYMLINK_FORBIDDEN`, `KIT_FORBIDDEN_MARKER`, `BYPASS_ON_READONLY_REFUSED`, `ANSWER_UNEDITED_PREIMAGE`, `PARENT_TREE_CONTAMINATED`, `KIT_INPUT_MUTATED`, `RESULT_LEASE_REFUSED`, `MODEL_EXPLICIT_REQUIRED`, `ORPHAN_SESSION_REMAINING`.
-- Full procedure, rules (`R1..R10`), and 14 patterns/antipatterns: `docs/architecture/isolated-seat-wsl-deploy.md`.
+- **Multi-Machine (`multi_machine_ssh_wsl`)**: Host A -> `ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -p <port>` (requires `known_hosts` pre-registration and LF-only base64 stdin) -> remote Linux/WSL `/tmp/pwos-seats/<wave>/<seat>` (`0700`).
+- **Core Refusal Codes**: `DRVFS_ACTIVE_KIT_FORBIDDEN`, `KIT_SYMLINK_FORBIDDEN`, `KIT_FORBIDDEN_MARKER`, `BYPASS_ON_READONLY_REFUSED`, `ANSWER_UNEDITED_PREIMAGE`, `PARENT_TREE_CONTAMINATED`, `KIT_INPUT_MUTATED`, `RESULT_LEASE_REFUSED`, `MODEL_EXPLICIT_REQUIRED`, `MODEL_NOT_IN_LIVE_CATALOG`, `ORPHAN_SESSION_REMAINING`.
+- *(한국어)* 단일 머신(로컬 WSL2)과 다중 머신(SSH->원격 WSL/Linux) 모두 네이티브 ext4/tmp `0700` 봉인 킷, 환경변수 정화(`env -u`), `cc`+멀티패밀리 `kiro` 역량 분리 라우팅, 사전 해시 편집 증명 및 고아 세션 0건(`orphan_count == 0`)을 강제합니다.
+- Full procedure, rules (`R1..R10`), and 4 patterns + 14 antipatterns: `docs/architecture/isolated-seat-wsl-deploy.md`.
 
 ## 5. Twelve Pure-Stdlib CLI Subsystems (12개 순수 표준라이브러리 CLI 서브시스템)
 

@@ -259,10 +259,14 @@ summary{cursor:pointer;font-weight:700;color:var(--bright)}
         </tbody>
       </table>
     </div>
-    <h3><span class="en">Universal 4-Step Verification Checklist (Every OS)</span><span class="ko">전 OS 공통 4단계 검증 체크리스트</span></h3>
-    <pre class="code"># 1. Install into isolated uv venv (pip-less safe)
+    <h3><span class="en">Universal 5-Step Verification Checklist (Every OS)</span><span class="ko">전 OS 공통 5단계 검증 체크리스트</span></h3>
+    <pre class="code"># 0. Acquire repository and enter workspace
+git clone &lt;repository-url&gt; patchwork-os &amp;&amp; cd patchwork-os
+
+# 1. Install into isolated uv venv (pip-less safe)
 uv venv .venv --python 3.12
 uv pip install --python .venv/bin/python -e ".[dev]"   # Windows: .venv/Scripts/python.exe
+# Invoke via `.venv/bin/pwos ...` (Windows: `.venv\Scripts\pwos.exe ...`) or `.venv/bin/python -B -m patchwork_os ...`
 
 # 2. Verify full test suite &amp; zero-hardcoding lint
 .venv/bin/python -B -m pytest -q
