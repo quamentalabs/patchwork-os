@@ -98,6 +98,8 @@
       "scoped_write_argv": [
         "claude",
         "-p",
+        "--tools",
+        "Read,Edit,Write",
         "--permission-mode",
         "acceptEdits",
         "--strict-mcp-config",
@@ -107,7 +109,8 @@
       ],
       "model_flag": "--model",
       "effort_flag": "--effort",
-      "supports_stdin_charge": true
+      "supports_stdin_charge": true,
+      "extract_stdout_json_result_in_readonly": true
     },
     "kiro": {
       "binary": "kiro-cli",

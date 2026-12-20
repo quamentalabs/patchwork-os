@@ -271,3 +271,4 @@ configuration and wiki content are not included here. See
 - 1:1 Mirror-Parity Markdown: [`docs/guides/patchwork-os-install-and-architecture-guide.md`](docs/guides/patchwork-os-install-and-architecture-guide.md)
 - Single- & Multi-Machine WSL Isolated Seat Deploy: [`docs/architecture/isolated-seat-wsl-deploy.md`](docs/architecture/isolated-seat-wsl-deploy.md)
 - 26-Category Visualization Taxonomy: [`docs/architecture/artifact-viz-taxonomy.md`](docs/architecture/artifact-viz-taxonomy.md)
+- Staged Adoption Matrix for Established Systems (Brownfield B1-B12): [`docs/architecture/established-host-migration-matrix.md`](docs/architecture/established-host-migration-matrix.md)

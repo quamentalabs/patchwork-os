@@ -1,8 +1,9 @@
-<!DOCTYPE html>
-<html lang="en" data-lang="en">
+<!doctype html>
+<html lang="en" data-lang="en" data-template="interview-prep-apptronik">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Patchwork-OS Universal Install &amp; Architecture Guide</title>
 <!-- standalone zero-CDN dual-format artifact: English default with instant ENG/KOR toggle -->
 <style>
@@ -22,74 +23,73 @@
   --fe:#B79DF2; --fe-bg:#221A33;
   --ai:#6CC5DC; --ai-bg:#0E242B;
   --code-bg:#161616; --code-ink:#D7DCE3;
-  --sans:"Inter","IBM Plex Sans KR","Segoe UI","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --max-width:1240px; --hero-radius:22px; --card-radius:18px;
+  --sans:Inter,"IBM Plex Sans KR","Noto Sans KR","Segoe UI","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
   --mono:"IBM Plex Mono","Cascadia Code",ui-monospace,Consolas,monospace;
 }
 *{box-sizing:border-box}
-html{background:var(--bg);color:var(--ink)}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 var(--sans);letter-spacing:-0.01em}
-main{max-width:1240px;margin:0 auto;padding:24px 20px 84px}
+html,body{background:var(--bg);color:var(--ink);margin:0}
+body{font:15px/1.62 var(--sans);letter-spacing:-0.01em;word-break:keep-all;overflow-wrap:anywhere}
+main{width:100%;max-width:var(--max-width);margin:0 auto;padding:22px 20px 84px}
 h1,h2,h3,h4{margin:0;text-wrap:balance}
-.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-.capsule{display:inline-block;font:700 11.5px var(--mono);color:var(--primary);border:1px solid rgba(244,66,0,.5);border-radius:999px;padding:4px 12px;letter-spacing:.04em}
-.lang-toggle{display:inline-flex;align-items:center;gap:8px;background:var(--card2);color:var(--bright);border:2px solid var(--ai);border-radius:999px;padding:7px 14px;font:700 13px var(--mono);cursor:pointer}
-.lang-toggle:hover{background:var(--ai);color:#0A0A0A}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.capsule,.pill{display:inline-flex;align-items:center;max-width:100%;border-radius:999px;font-weight:800}
+.capsule{padding:6px 12px;border:1px solid #713018;background:#1c0d07;color:#ff8d65;font:700 11px/1.2 var(--mono);letter-spacing:.05em}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.pill{font-size:12px;padding:4px 11px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font-family:var(--mono);font-weight:700}
+.lang-toggle{display:inline-flex;align-items:center;gap:8px;background:#151515;color:var(--bright);border:2px solid var(--ai);border-radius:999px;padding:7px 14px;font:700 12.5px var(--mono);cursor:pointer}
+.lang-toggle:hover{background:var(--ai);color:#080808}
 .lang-toggle:focus-visible,.tabs button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--ai);outline-offset:2px}
 html[data-lang="en"] .ko{display:none !important}
 html[data-lang="ko"] .en{display:none !important}
-.hero{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:30px 28px;margin-bottom:18px}
-.hero h1{font-size:30px;font-weight:700;color:var(--bright);letter-spacing:-.025em}
-.hero p{color:var(--muted);max-width:78ch;margin:10px 0 0}
+.hero{background:linear-gradient(135deg,#151515,#0e0e0e);border:1px solid var(--line);border-radius:var(--hero-radius);padding:30px;margin-bottom:14px;position:relative;overflow:hidden;isolation:isolate}
+.hero::after{content:"";position:absolute;right:-90px;top:-120px;width:280px;height:280px;border:44px solid color-mix(in srgb,var(--primary) 10%,transparent);border-radius:50%;z-index:-1;pointer-events:none}
+.hero h1{font-size:clamp(28px,4.5vw,44px);line-height:1.08;font-weight:800;color:var(--bright);letter-spacing:-.04em;max-width:860px}
+.hero p{color:var(--muted);max-width:780px;font-size:15.5px;margin:12px 0 0}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:16px}
 .kpi{background:var(--bg);border:1px solid #3E3E3E;border-radius:14px;padding:12px 14px}
 .kpi .k{font:600 11.5px var(--mono);color:var(--muted);text-transform:uppercase}
 .kpi .v{font:700 22px var(--mono);color:var(--bright);margin-top:2px}
 .kpi .s{font-size:12.5px;color:var(--muted);margin-top:2px}
-.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0;position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:30;border-bottom:1px solid var(--line)}
-.tabs button{border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 15px;font:700 13.5px var(--sans);cursor:pointer}
-.tabs button[data-on="1"]{color:#0A0A0A}
-.tabs button[data-hue="primary"][data-on="1"]{background:var(--primary);border-color:var(--primary)}
-.tabs button[data-hue="be"][data-on="1"]{background:var(--be);border-color:var(--be)}
-.tabs button[data-hue="ai"][data-on="1"]{background:var(--ai);border-color:var(--ai)}
-.tabs button[data-hue="me"][data-on="1"]{background:var(--me);border-color:var(--me)}
-.tabs button[data-hue="fe"][data-on="1"]{background:var(--fe);border-color:var(--fe)}
+.tabs{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0 16px;position:sticky;top:0;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(8px);padding:10px 0;z-index:50;border-bottom:1px solid #1E1E1E}
+.tabs button{border:1px solid var(--line);background:#151515;color:var(--ink);border-radius:999px;padding:9px 14px;font:800 13.5px var(--sans);cursor:pointer}
+.tabs button:hover{border-color:#888}
+.tabs button[data-on="1"],.tabs button[aria-selected="true"]{background:var(--primary);border-color:var(--primary);color:#080808}
 section.tab{display:none}
 section.tab[data-show="1"]{display:block}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px 22px;margin:14px 0;min-width:0;overflow-wrap:anywhere}
-.card.me{border-left:5px solid var(--me)} .card.be{border-left:5px solid var(--be)}
-.card.fe{border-left:5px solid var(--fe)} .card.ai{border-left:5px solid var(--ai)}
-.card.primary{border-left:5px solid var(--primary)}
-.eyebrow{display:inline-block;font:700 11px var(--mono);letter-spacing:.07em;text-transform:uppercase;border-radius:999px;padding:3px 10px;margin-bottom:8px;background:var(--card2);color:var(--ai)}
-.card.me .eyebrow{background:var(--me-bg);color:var(--me)}
-.card.be .eyebrow{background:var(--be-bg);color:var(--be)}
-.card.fe .eyebrow{background:var(--fe-bg);color:var(--fe)}
-.card.primary .eyebrow{background:#2A0E00;color:var(--primary)}
-.card h2{font-size:20px;font-weight:700;color:var(--bright);margin-bottom:8px}
+.card{--accent:var(--primary);background:var(--card);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:var(--card-radius);padding:18px 20px;margin:13px 0;min-width:0;overflow-wrap:anywhere}
+.card.me{--accent:var(--me)} .card.be{--accent:var(--be)}
+.card.fe{--accent:var(--fe)} .card.ai{--accent:var(--ai)}
+.card.primary{--accent:var(--primary)}
+.eyebrow{display:block;font:800 11px/1.2 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:color-mix(in srgb,var(--accent),white 25%);margin-bottom:8px}
+.card h2{font-size:21px;line-height:1.35;font-weight:750;color:var(--bright);margin-bottom:8px;letter-spacing:-.025em}
 .card h3{font-size:16px;font-weight:700;color:var(--bright);margin:14px 0 6px}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-@media (max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:850px){.grid2{grid-template-columns:minmax(0,1fr)}.tabs{position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.tabs button{width:100%;min-height:44px}}
 pre.code{background:var(--code-bg);color:var(--code-ink);border:1px solid #3E3E3E;border-radius:12px;padding:12px 14px;overflow-x:auto;font:13px/1.55 var(--mono);margin:8px 0}
-.callout{background:var(--bg);border:1.8px dashed #D4D4D4;border-radius:12px;padding:12px 14px;margin:10px 0;font-size:14px}
+.callout{background:#20140f;border:1px solid #62301d;border-radius:14px;padding:13px 15px;margin:10px 0;font-size:14.2px;color:var(--ink)}
 .tablewrap{overflow-x:auto;max-width:100%;margin-top:8px}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13.8px}
-th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-size:12.5px}
+th,td{text-align:left;padding:8px 9px;border-bottom:1px solid var(--line);vertical-align:top;word-break:keep-all;overflow-wrap:break-word}
+th{color:var(--muted);font-size:12px;letter-spacing:.03em}
 td.num,th.num{text-align:right;font-family:var(--mono)}
 .badge{display:inline-block;font:700 11px var(--mono);border-radius:999px;padding:1px 8px;border:1px solid currentColor;white-space:nowrap}
 .badge.ok{color:var(--be)} .badge.info{color:var(--ai)} .badge.warn{color:var(--warn)} .badge.fe{color:var(--fe)}
 .filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
 .filters input,.filters select{background:var(--bg);color:var(--ink);border:1px solid #5A5A5A;border-radius:8px;padding:6px 10px;font:13.5px var(--mono)}
-svg.diag{width:100%;height:auto;background:var(--bg);border:1px solid #2E2E2E;border-radius:12px;display:block}
+svg.diag{width:100%;height:auto;background:#0A0A0A;border:1px solid #2E2E2E;border-radius:12px;display:block}
 svg.diag text{font:12px var(--sans);fill:#F0F0F0}
 svg.diag .mono{font-family:var(--mono);font-size:11.5px}
 svg.diag .muted{fill:#B3B3B3;font-size:11px}
 figure{margin:12px 0}
-figcaption{font-size:12.8px;color:var(--muted);margin-top:6px}
-details{margin:8px 0;border:1px solid #3A3A3A;border-radius:12px;padding:8px 12px;background:var(--bg)}
-summary{cursor:pointer;font-weight:700;color:var(--bright)}
+figcaption{font:12.5px/1.5 var(--mono);color:var(--muted);margin-top:7px}
+details{margin:8px 0;border:1px solid #3A3A3A;border-radius:12px;padding:8px 12px;background:#0D0D0D}
+summary{cursor:pointer;font-weight:800;color:var(--bright)}
+details[open] summary{color:var(--ai)}
 .checklist{list-style:none;padding:0;margin:8px 0}
 .checklist li{padding:5px 0;border-bottom:1px solid #222}
 @media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+@media print{nav,.tabs,button{display:none!important}section.tab{display:block!important}.card{break-inside:avoid}}
 </style>
 </head>
 <body>
@@ -97,8 +97,8 @@ summary{cursor:pointer;font-weight:700;color:var(--bright)}
 <div class="topbar">
   <span class="capsule">PATCHWORK-OS · STANDALONE DUAL-FORMAT GUIDE · OS-AGNOSTIC</span>
   <button type="button" id="lang-btn" class="lang-toggle" aria-pressed="false" aria-label="Toggle language between English and Korean">
-    <span class="en">LANG: ENG · Switch to 한국어</span>
-    <span class="ko">언어: 한국어 · Switch to ENG</span>
+    <span class="en">LANG: ENG · Switch to KOR</span>
+    <span class="ko">언어: KOR · ENG로 전환</span>
   </button>
 </div>
 
@@ -124,9 +124,10 @@ summary{cursor:pointer;font-weight:700;color:var(--bright)}
   <button type="button" role="tab" data-tab="overview" data-hue="primary" data-on="1" aria-selected="true"><span class="en">1. Overview &amp; Radar</span><span class="ko">1. 개요·6축 레이더</span></button>
   <button type="button" role="tab" data-tab="install" data-hue="be" data-on="0" aria-selected="false"><span class="en">2. OS Install (Win/WSL/Mac/Linux)</span><span class="ko">2. OS별 설치 (Win/WSL/Mac/Linux)</span></button>
   <button type="button" role="tab" data-tab="assimilate" data-hue="ai" data-on="0" aria-selected="false"><span class="en">3. 7-Stage Assimilation</span><span class="ko">3. 7단계 비파괴 흡수</span></button>
-  <button type="button" role="tab" data-tab="isolated" data-hue="fe" data-on="0" aria-selected="false"><span class="en">4. WSL Isolated Seats</span><span class="ko">4. WSL 격리 시트 배포</span></button>
-  <button type="button" role="tab" data-tab="subsystems" data-hue="me" data-on="0" aria-selected="false"><span class="en">5. 12 CLI Subsystems</span><span class="ko">5. 12개 CLI 서브시스템</span></button>
-  <button type="button" role="tab" data-tab="viz" data-hue="ai" data-on="0" aria-selected="false"><span class="en">6. 26 Viz Categories</span><span class="ko">6. 26개 시각화 카테고리</span></button>
+  <button type="button" role="tab" data-tab="brownfield" data-hue="me" data-on="0" aria-selected="false"><span class="en">4. Established Systems (B1-B12)</span><span class="ko">4. 기존 구축 시스템 (B1-B12)</span></button>
+  <button type="button" role="tab" data-tab="isolated" data-hue="fe" data-on="0" aria-selected="false"><span class="en">5. WSL Isolated Seats</span><span class="ko">5. WSL 격리 시트 배포</span></button>
+  <button type="button" role="tab" data-tab="subsystems" data-hue="me" data-on="0" aria-selected="false"><span class="en">6. 12 CLI Subsystems</span><span class="ko">6. 12개 CLI 서브시스템</span></button>
+  <button type="button" role="tab" data-tab="viz" data-hue="ai" data-on="0" aria-selected="false"><span class="en">7. 26 Viz Categories</span><span class="ko">7. 26개 시각화 카테고리</span></button>
 </nav>
 
 <!-- TAB 1: OVERVIEW + GANTT + DONUT + 6-AXIS RADAR -->
@@ -240,9 +241,9 @@ summary{cursor:pointer;font-weight:700;color:var(--bright)}
           </tr>
           <tr>
             <td><strong>WSL2 (Ubuntu / Debian)</strong></td>
-            <td><code>uv venv ~/venvs/pwos --python 3.12 &amp;&amp; uv pip install --python ~/venvs/pwos/bin/python -e ".[dev]"</code></td>
+            <td><code>uv venv .venv --python 3.12 &amp;&amp; uv pip install --python .venv/bin/python -e ".[dev]"</code></td>
             <td><code>PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor</code></td>
-            <td><span class="en">Keep active git checkouts &amp; isolated seat kits on native Linux ext4 (<code>~/work</code>, <code>/tmp</code>), never <code>/mnt/c</code> DrvFS.</span><span class="ko">활성 작업트리·격리 시트 킷은 반드시 네이티브 ext4/<code>/tmp</code> 사용(<code>/mnt/c</code> DrvFS 금지).</span></td>
+            <td><span class="en">Keep active git checkouts, <code>.venv</code>, &amp; isolated seat kits on native Linux ext4 (<code>~/work</code>, <code>/tmp</code>), never <code>/mnt/c</code> DrvFS.</span><span class="ko">활성 작업트리·<code>.venv</code>·격리 시트 킷은 반드시 네이티브 ext4/<code>/tmp</code> 사용(<code>/mnt/c</code> DrvFS 금지).</span></td>
           </tr>
           <tr>
             <td><strong>macOS (Apple Silicon / Intel)</strong></td>
@@ -263,20 +264,20 @@ summary{cursor:pointer;font-weight:700;color:var(--bright)}
     <pre class="code"># 0. Acquire repository and enter workspace
 git clone &lt;repository-url&gt; patchwork-os &amp;&amp; cd patchwork-os
 
-# 1. Install into isolated uv venv (pip-less safe)
-uv venv .venv --python 3.12
-uv pip install --python .venv/bin/python -e ".[dev]"   # Windows: .venv/Scripts/python.exe
-# Invoke via `.venv/bin/pwos ...` (Windows: `.venv\Scripts\pwos.exe ...`) or `.venv/bin/python -B -m patchwork_os ...`
+# 1. Install non-editably into an external isolated uv venv (pip-less safe; preserves host repo)
+uv venv ~/venvs/pwos --python 3.12                          # Windows: uv venv $env:USERPROFILE\venvs\pwos --python 3.12
+uv pip install --python ~/venvs/pwos/bin/python ".[dev]"    # Windows: $env:USERPROFILE\venvs\pwos\Scripts\python.exe
+# Invoke via `~/venvs/pwos/bin/pwos ...` (or use `-e ".[dev]"` in a repo-local `.venv` during active development)
 
 # 2. Verify full test suite &amp; zero-hardcoding lint
-.venv/bin/python -B -m pytest -q
-.venv/bin/python -B -m patchwork_os zero-hardcoding-lint --config-json config/zero_hardcoding_lint.example.json all
+~/venvs/pwos/bin/python -B -m pytest -q
+~/venvs/pwos/bin/pwos zero-hardcoding-lint --config-json config/zero_hardcoding_lint.example.json all
 
 # 3. Verify package resource mirror parity
-.venv/bin/python -B -m patchwork_os resource-mirror --config-json config/resource_mirror.example.json check
+~/venvs/pwos/bin/pwos resource-mirror --config-json config/resource_mirror.example.json check
 
-# 4. Run zero-network local example pipeline
-.venv/bin/python -B examples/local_echo.py</pre>
+# 4. Run zero-network local example pipeline (target workspace must NOT pre-exist; fails closed on collision)
+~/venvs/pwos/bin/python -B examples/local_echo.py --workspace /tmp/pwos-smoke-new</pre>
   </div>
 </section>
 
@@ -343,7 +344,76 @@ uv pip install --python .venv/bin/python -e ".[dev]"   # Windows: .venv/Scripts/
   </div>
 </section>
 
-<!-- TAB 4: SINGLE / MULTI-MACHINE WSL ISOLATED SEAT TOPOLOGY -->
+<!-- TAB 4: ESTABLISHED SYSTEMS (BROWNFIELD B1-B12 STAGED ADOPTION) -->
+<section class="tab" data-tab="brownfield" data-show="0" role="tabpanel">
+  <div class="card me">
+    <span class="eyebrow"><span class="en">04 / STAGED BROWNFIELD ADOPTION · B1-B12 STRESS MATRIX</span><span class="ko">04 / 기존 구축 시스템 단계적 도입 · B1-B12 스트레스 매트릭스</span></span>
+    <h2><span class="en">Adopting Patchwork-OS Inside Any Pre-Existing System (4 Phases x 12 Archetypes)</span><span class="ko">어느 정도 구축된 기존 시스템에 단계적으로 Patchwork-OS 도입하기 (4단계 x 12아키타입)</span></h2>
+    <div class="callout">
+      <strong><span class="en">Zero-Clobber Guarantee Across Unknown Pre-Existing Complexity:</span><span class="ko">기존 시스템 성숙도를 가정하지 않는 비파괴 보장:</span></strong>
+      <span class="en">Whether your host is a bare starter repo (B1), a Claude/Kiro hook-heavy workspace (B2-B3), a half-migrated multi-runtime drift repo (B4), an existing Python monorepo (B5), a proxy-polluted enterprise host (B6), or a dirty Git WIP tree with live services (B7-B12), staged adoption preserves every existing file and provides deterministic CAS rollback. Verified by <code>tests/test_established_host_assimilation_matrix.py</code>.</span>
+      <span class="ko">초기 레포(B1), 훅·스킬이 누적된 단일 런타임(B2-B3), 멀티-런타임 드리프트(B4), 기존 모노레포(B5), 프록시 오염 기업 호스트(B6), 미커밋 WIP·라이브 서비스 공존 환경(B7-B12)까지 기존 파일을 1바이트도 덮어쓰지 않고 단계적으로 흡수하며, 결함 시 CAS 롤백을 보장합니다. (<code>tests/test_established_host_assimilation_matrix.py</code> 실측 검증)</span>
+    </div>
+    <figure>
+      <svg class="diag" role="img" aria-label="4-phase staged adoption flowchart for established systems from Phase 0 read-only probe through Phase 1 sidecar coexistence, Phase 2 selective subsystem adoption, and Phase 3 cross-family CAS landing with rollback branch" viewBox="0 0 920 220" preserveAspectRatio="xMidYMid meet" data-exact-diagram="true" data-diagram-id="pwos-brownfield-4phase">
+        <defs>
+          <marker id="arr-me" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#F5A65B"/></marker>
+          <marker id="arr-crit" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#FF6B6B"/></marker>
+        </defs>
+        <rect x="18" y="24" width="200" height="92" rx="10" fill="#171717" stroke="#6CC5DC" stroke-width="1.6"/>
+        <text x="118" y="46" text-anchor="middle" font-weight="700">Phase 0: Read-Only Probe</text>
+        <text x="118" y="66" text-anchor="middle" class="mono">git status &gt; preimage</text>
+        <text x="118" y="84" text-anchor="middle" class="muted">doctor + sprawl lint</text>
+        <text x="118" y="102" text-anchor="middle" class="muted">0 bytes written</text>
+        <line x1="218" y1="70" x2="246" y2="70" stroke="#F5A65B" stroke-width="1.8" marker-end="url(#arr-me)"/>
+
+        <rect x="250" y="24" width="200" height="92" rx="10" fill="#122516" stroke="#7CC98B" stroke-width="1.6"/>
+        <text x="350" y="46" text-anchor="middle" font-weight="700">Phase 1: Sidecar Coexist</text>
+        <text x="350" y="66" text-anchor="middle" class="mono">uv venv ~/venvs/pwos</text>
+        <text x="350" y="84" text-anchor="middle" class="muted">non-editable wheel</text>
+        <text x="350" y="102" text-anchor="middle" class="muted">host pyproject intact</text>
+        <line x1="450" y1="70" x2="478" y2="70" stroke="#F5A65B" stroke-width="1.8" marker-end="url(#arr-me)"/>
+
+        <rect x="482" y="24" width="200" height="92" rx="10" fill="#2A1D0C" stroke="#F5A65B" stroke-width="1.6"/>
+        <text x="582" y="46" text-anchor="middle" font-weight="700">Phase 2: Selective Adopt</text>
+        <text x="582" y="66" text-anchor="middle" class="mono">--input-json overlay</text>
+        <text x="582" y="84" text-anchor="middle" class="muted">18KB / vanish / lock gates</text>
+        <text x="582" y="102" text-anchor="middle" class="muted">0700 sealed-kit seats</text>
+        <line x1="682" y1="70" x2="710" y2="70" stroke="#F5A65B" stroke-width="1.8" marker-end="url(#arr-me)"/>
+
+        <rect x="714" y="24" width="188" height="92" rx="10" fill="#221A33" stroke="#B79DF2" stroke-width="1.6"/>
+        <text x="808" y="46" text-anchor="middle" font-weight="700">Phase 3: CAS &amp; Audit</text>
+        <text x="808" y="66" text-anchor="middle" class="mono">composer != validator</text>
+        <text x="808" y="84" text-anchor="middle" class="muted">force-with-lease OID</text>
+        <text x="808" y="102" text-anchor="middle" class="muted">orphan_count == 0</text>
+
+        <!-- Fail-closed rollback rail -->
+        <line x1="808" y1="116" x2="808" y2="162" stroke="#FF6B6B" stroke-width="1.6" stroke-dasharray="4 3"/>
+        <line x1="808" y1="162" x2="118" y2="162" stroke="#FF6B6B" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-crit)"/>
+        <rect x="260" y="142" width="400" height="40" rx="8" fill="#1F0E0E" stroke="#FF6B6B" stroke-width="1.4"/>
+        <text x="460" y="160" text-anchor="middle" font-weight="700">Fail-Closed Rollback Rail (Any Refusal / Stale CAS)</text>
+        <text x="460" y="175" text-anchor="middle" class="mono">restore refs/backups/pre-pwos-* · rm sidecar · preimage == postimage</text>
+      </svg>
+      <figcaption><span class="en">4-phase staged adoption flow with deterministic fail-closed rollback rail across all 12 established-system archetypes.</span><span class="ko">12개 기존 시스템 아키타입 전반에 적용되는 4단계 비파괴 도입 및 결정론적 롤백 레일.</span></figcaption>
+    </figure>
+    <div class="filters">
+      <label><span class="en">Maturity Tier</span><span class="ko">성숙도 티어</span>
+        <select id="bf-tier">
+          <option value="all">All (12)</option>
+          <option value="starter">Minimal / Single-Runtime (B1-B3)</option>
+          <option value="complex">Drift / Monorepo / Enterprise (B4-B6)</option>
+          <option value="live">Active WIP / Upgrade / Live Services (B7-B9)</option>
+          <option value="assurance">Vault / Hybrid OS / CAS Rollback (B10-B12)</option>
+        </select>
+      </label>
+      <label><span class="en">Search</span><span class="ko">검색</span> <input type="search" id="bf-q" placeholder="proxy, hook, MEMORY.md, CAS..."></label>
+      <span id="bf-count" class="badge info">12 / 12</span>
+    </div>
+    <div class="tablewrap"><table id="bf-table"></table></div>
+  </div>
+</section>
+
+<!-- TAB 5: SINGLE / MULTI-MACHINE WSL ISOLATED SEAT TOPOLOGY -->
 <section class="tab" data-tab="isolated" data-show="0" role="tabpanel">
   <div class="card fe">
     <span class="eyebrow"><span class="en">ARCHITECTURE &amp; MULTI-HOST TOPOLOGY</span><span class="ko">아키텍처·멀티호스트 토폴로지</span></span>
@@ -463,7 +533,7 @@ uv pip install --python .venv/bin/python -e ".[dev]"   # Windows: .venv/Scripts/
 </section>
 </main>
 
-<script id="guide-data" type="application/json">{"subsystems":[{"cmd":"pwos cockpit-v2","mod":"cockpit_v2_runtime.py","cfg":"config/cockpit_v2_runtime.example.json","cat":"runtime","en":"Dry-run plan and contract for loopback control-plane orchestration.","ko":"루프백 컨트롤 플레인 오케스트레이션 드라이런 계획 및 계약."},{"cmd":"pwos decision-cmd","mod":"decision_cmd_engine.py","cfg":"config/decision_cmd.example.json","cat":"decision","en":"Plan-only multi-axis strategy scoring and selector payload engine.","ko":"플랜 전용 다축 전략 채점 및 선택기 페이로드 엔진."},{"cmd":"pwos tranche-binpack","mod":"tranche_binpack.py","cfg":"config/tranche_binpack.example.json","cat":"decision","en":"Exact penny-preserving integer-cent tranche allocation planner.","ko":"1센트 오차 없는 정수 센트 분할 트랜치 배분 플래너."},{"cmd":"pwos calibrator","mod":"self_evolution_calibrator.py","cfg":"config/self_evolution_calibrator.example.json","cat":"decision","en":"Bounded parameter calibration with clamping and rollback receipts.","ko":"상하한 클램핑 및 롤백 영수증 기반 파라미터 자가 보정기."},{"cmd":"pwos machine-sync","mod":"machine_sync.py","cfg":"config/machine_sync.example.json","cat":"governance","en":"Multi-host canonical mirror-parity planner and drift classifier.","ko":"멀티호스트 카노니컬 미러 패리티 계획 및 드리프트 분류기."},{"cmd":"pwos code-graph","mod":"code_graph.py","cfg":"config/code_graph.example.json","cat":"graph","en":"SQLite AST symbol and edge indexer for deterministic code context.","ko":"결정론적 코드 컨텍스트용 SQLite AST 심볼·엣지 인덱서."},{"cmd":"pwos self-evolution","mod":"self_evolution_loop.py","cfg":"config/self_evolution_loop.example.json","cat":"graph","en":"Append-only closed-loop feedback and graduation ledger.","ko":"추가 전용 폐루프 피드백 및 승격 원장."},{"cmd":"pwos zero-hardcoding-lint","mod":"zero_hardcoding_lint.py","cfg":"config/zero_hardcoding_lint.example.json","cat":"governance","en":"Static lint forbidding hardcoded paths, hosts, and runtime-prefixed sprawl.","ko":"하드코딩 경로·호스트·런타임 접두어 스크립트 난립 방지 정적 린터."},{"cmd":"pwos resource-mirror","mod":"resource_mirror.py","cfg":"config/resource_mirror.example.json","cat":"governance","en":"Verifies and syncs root docs/skills into packaged Python resources.","ko":"루트 문서·스킬을 패키지 리소스로 바이트 단위 동기화·검증."},{"cmd":"pwos cmd","mod":"pwos_cmd.py","cfg":"config/pwos_cmd.example.json","cat":"runtime","en":"Local knowledge-map, xterm bridge, and doctor console skeleton.","ko":"로컬 지식맵·xterm 브리지·doctor 콘솔 스켈레톤."},{"cmd":"pwos isolated-seat","mod":"isolated_seat.py","cfg":"config/isolated_seat.example.json","cat":"runtime","en":"Single- and multi-machine WSL zero-context sealed-kit seat planner and verifier.","ko":"단일/다중 머신 WSL 무맥락 봉인 킷 시트 배포 계획·검증기."},{"cmd":"pwos learn","mod":"learn_engine.py","cfg":"config/learn_engine.example.json","cat":"governance","en":"Cross-runtime mirror-parity learning classifier, budget checker, and approval gate.","ko":"크로스-런타임 미러 패리티 학습 분류·예산 검증·승인 게이트."}],"viz_families":[{"family_id":"quantitative_charts","title":"Quantitative Charts, Curves & Bridges","categories":[{"id":"bar_or_column_chart","name":"Bar / Grouped / Stacked / Diverging Chart","html_pattern":"Native SVG \u003crect> bars with tabular-nums labels","markdown_parity":"Aligned numeric table with ratio column"},{"id":"pie_or_donut_chart","name":"Pie / Donut / Composition Ring","html_pattern":"Native SVG stroke-dasharray rings with center KPI","markdown_parity":"Percentage share table summing to 100.0%"},{"id":"radar_or_hex_chart","name":"Radar / Spider / 6-Axis Hexagonal Overlay","html_pattern":"Native SVG \u003cpolygon> concentric rings (>= #4A4A4A)","markdown_parity":"Multi-axis score matrix"},{"id":"line_or_area_or_scatter_svg","name":"Line / Area / Scatter / Break-Even Curve","html_pattern":"Native SVG \u003cpolyline>/\u003cpath> curves with crossings","markdown_parity":"Series sample table with crossover coordinates"},{"id":"waterfall_or_bridge_chart","name":"Waterfall / Cost-Delta Bridge Chart","html_pattern":"Native SVG cumulative delta bars from gross to net","markdown_parity":"Stepwise Gross -> Delta -> Net table"},{"id":"sankey_or_chord_or_treemap","name":"Sankey / Chord / Treemap Flow","html_pattern":"Native SVG proportional ribbons or nested blocks","markdown_parity":"Source -> Target -> Weight ledger table"},{"id":"canvas_chart","name":"High-Density 2D Canvas Plot","html_pattern":"Deterministic \u003ccanvas> plot with tabular fallback","markdown_parity":"Keyframe / extrema summary table"},{"id":"external_chart_lib","name":"Opt-In Bundled Chart Library","html_pattern":"Explicitly allowlisted library only when SVG is insufficient","markdown_parity":"Underlying numeric dataset table"}]},{"family_id":"schedule_and_time","title":"Schedules, Gantt Lanes & Temporal Flows","categories":[{"id":"gantt_or_timeline","name":"Gantt Chart / Wave Timeline / Schedule","html_pattern":"Native SVG horizontal time lanes and milestone pills","markdown_parity":"Chronological wave/stage table with gates"}]},{"family_id":"structure_and_flow","title":"Architecture, Logic/Data-Flow & 3D Geometry","categories":[{"id":"svg_diagram","name":"Native Vector Diagram Container (svg.diag)","html_pattern":"\u003csvg class='diag' role='img' aria-label='...' viewBox='...'>","markdown_parity":"Structured node-edge adjacency list"},{"id":"svg_data_exact","name":"Exact-Geometry Native Diagram","html_pattern":"svg.diag with data-exact-diagram='true' and unique data-diagram-id","markdown_parity":"Exact topology and boundary specification table"},{"id":"flow_or_dag_or_state_chain","name":"Logic Flow / Data-Flow Pipeline / DAG / State Chain","html_pattern":"Native SVG directed boxes + arrowheads or numbered rail","markdown_parity":"Ordered Stage -> Gate -> Refusal -> Output list"},{"id":"architecture_or_topology","name":"System Architecture / Multi-Host Topology","html_pattern":"Layered native SVG architecture or node-link graph","markdown_parity":"Component boundary & transport protocol matrix"},{"id":"threejs_or_webgl_3d","name":"3D WebGL Viewport (opt-in)","html_pattern":"Interactive 3D scene with 2D summary fallback","markdown_parity":"Scene node / parameter table"},{"id":"mermaid_block","name":"Live-Initialized Mermaid Graph (opt-in)","html_pattern":"pre.mermaid with bundled runtime and explicit initialize()","markdown_parity":"Adjacency list (never raw unrendered text)"}]},{"family_id":"matrices_and_tables","title":"Comparison Matrices & Interactive Data Tables","categories":[{"id":"heatmap_or_matrix_table","name":"Comparison Matrix / Capability Heatmap","html_pattern":".tablewrap table with tabular-nums and semantic status pills","markdown_parity":"Exact GitHub-Flavored Markdown table"},{"id":"filter_or_sort_table","name":"Filterable & Sortable Data Table","html_pattern":"Client-side select/search/checkbox filters + column sort","markdown_parity":"Complete default-sorted dataset table"}]},{"family_id":"interactive_and_bilingual","title":"Simulators, Bilingual Switching & Progressive Navigation","categories":[{"id":"interactive_simulator_or_calc","name":"Interactive Parameter Simulator / Calculator","html_pattern":"Sliders and numeric inputs with parity-checked JS model","markdown_parity":"Sensitivity matrix + explicit formulas"},{"id":"bilingual_toggle","name":"Bilingual Toggle Control (\u003cENG / KOR>, default ENG)","html_pattern":"Header button switching data-lang='en'|'ko' with aria-pressed","markdown_parity":"English primary sections with parallel Korean mirror blocks"},{"id":"tabs_navigation","name":"Sticky Pill Tab Navigation","html_pattern":"Sticky role='tablist' bar with keyboard & #hash navigation","markdown_parity":"H2 sections with table-of-contents anchors"},{"id":"details_disclosure","name":"Progressive Disclosure Accordions","html_pattern":"Native \u003cdetails>/\u003csummary> for command receipts and proofs","markdown_parity":"Subsections or collapsible Markdown details blocks"}]},{"family_id":"learning_and_verification","title":"Rehearsal, Audio, Math & Stepper Controls","categories":[{"id":"flashcard_or_quiz_or_rehearsal","name":"Interactive Flashcards / Self-Check Cards","html_pattern":"Reveal/hide Q&A cards with mastery counter","markdown_parity":"Structured Q&A checklist"},{"id":"audio_narration_player","name":"Opt-In Audio Narration Player (Off by Default)","html_pattern":"Explicit opt-in only; verified relative audio files","markdown_parity":"Verbatim transcript block"},{"id":"math_formula_or_eq","name":"Structured Equations (.eq / MathML)","html_pattern":"Monospace dashed .eq box with units and definitions","markdown_parity":"Fenced formula block with variable legend"},{"id":"checklist_or_stepper","name":"Interactive Verification Checklist / Stepper","html_pattern":"Ordered checklist with completion counter","markdown_parity":"Markdown task checklist (- [ ])"}]},{"family_id":"narrative_and_evidence","title":"Semantic Anchors, Callouts & Provenance Ledgers","categories":[{"id":"callout_or_badge","name":"Eyebrow Pills, Status Chips, KPI Cards & Callouts","html_pattern":"Hue-coded bordered .card/.kpi/.callout/.badge elements","markdown_parity":"Blockquote alerts and KPI summary tables"}]}]}</script>
+<script id="guide-data" type="application/json">{"subsystems":[{"cmd":"pwos cockpit-v2","mod":"cockpit_v2_runtime.py","cfg":"config/cockpit_v2_runtime.example.json","cat":"runtime","en":"Dry-run plan and contract for loopback control-plane orchestration.","ko":"루프백 컨트롤 플레인 오케스트레이션 드라이런 계획 및 계약."},{"cmd":"pwos decision-cmd","mod":"decision_cmd_engine.py","cfg":"config/decision_cmd.example.json","cat":"decision","en":"Plan-only multi-axis strategy scoring and selector payload engine.","ko":"플랜 전용 다축 전략 채점 및 선택기 페이로드 엔진."},{"cmd":"pwos tranche-binpack","mod":"tranche_binpack.py","cfg":"config/tranche_binpack.example.json","cat":"decision","en":"Exact penny-preserving integer-cent tranche allocation planner.","ko":"1센트 오차 없는 정수 센트 분할 트랜치 배분 플래너."},{"cmd":"pwos calibrator","mod":"self_evolution_calibrator.py","cfg":"config/self_evolution_calibrator.example.json","cat":"decision","en":"Bounded parameter calibration with clamping and rollback receipts.","ko":"상하한 클램핑 및 롤백 영수증 기반 파라미터 자가 보정기."},{"cmd":"pwos machine-sync","mod":"machine_sync.py","cfg":"config/machine_sync.example.json","cat":"governance","en":"Multi-host canonical mirror-parity planner and drift classifier.","ko":"멀티호스트 카노니컬 미러 패리티 계획 및 드리프트 분류기."},{"cmd":"pwos code-graph","mod":"code_graph.py","cfg":"config/code_graph.example.json","cat":"graph","en":"SQLite AST symbol and edge indexer for deterministic code context.","ko":"결정론적 코드 컨텍스트용 SQLite AST 심볼·엣지 인덱서."},{"cmd":"pwos self-evolution","mod":"self_evolution_loop.py","cfg":"config/self_evolution_loop.example.json","cat":"graph","en":"Append-only closed-loop feedback and graduation ledger.","ko":"추가 전용 폐루프 피드백 및 승격 원장."},{"cmd":"pwos zero-hardcoding-lint","mod":"zero_hardcoding_lint.py","cfg":"config/zero_hardcoding_lint.example.json","cat":"governance","en":"Static lint forbidding hardcoded paths, hosts, and runtime-prefixed sprawl.","ko":"하드코딩 경로·호스트·런타임 접두어 스크립트 난립 방지 정적 린터."},{"cmd":"pwos resource-mirror","mod":"resource_mirror.py","cfg":"config/resource_mirror.example.json","cat":"governance","en":"Verifies and syncs root docs/skills into packaged Python resources.","ko":"루트 문서·스킬을 패키지 리소스로 바이트 단위 동기화·검증."},{"cmd":"pwos cmd","mod":"pwos_cmd.py","cfg":"config/pwos_cmd.example.json","cat":"runtime","en":"Local knowledge-map, xterm bridge, and doctor console skeleton.","ko":"로컬 지식맵·xterm 브리지·doctor 콘솔 스켈레톤."},{"cmd":"pwos isolated-seat","mod":"isolated_seat.py","cfg":"config/isolated_seat.example.json","cat":"runtime","en":"Single- and multi-machine WSL zero-context sealed-kit seat planner and verifier.","ko":"단일/다중 머신 WSL 무맥락 봉인 킷 시트 배포 계획·검증기."},{"cmd":"pwos learn","mod":"learn_engine.py","cfg":"config/learn_engine.example.json","cat":"governance","en":"Cross-runtime mirror-parity learning classifier, budget checker, and approval gate.","ko":"크로스-런타임 미러 패리티 학습 분류·예산 검증·승인 게이트."}],"brownfield":[{"id":"B1","tier":"starter","arch_en":"Minimal Git Repo (AGENTS.md + custom scripts/)","arch_ko":"초기 Git 레포 (AGENTS.md + 커스텀 scripts/)","risk_en":"Starter doc or script overwritten during init","risk_ko":"초기화 중 기존 문서·스크립트 덮어쓰기","safe_en":"pwos init writes strictly under .patchwork/; 0 existing bytes changed","safe_ko":"pwos init이 .patchwork/ 하위에만 기록, 기존 파일 100% 보존","gate":"preimage SHA-256 unchanged"},{"id":"B2","tier":"starter","arch_en":"Claude-Heavy Repo (.claude/hooks + custom skills + >18KB CLAUDE.md)","arch_ko":"Claude 중심 레포 (기존 훅·커스텀 스킬·18KB 초과 CLAUDE.md)","risk_en":"Hook chain break, skill clobber, silent tail truncation","risk_ko":"기존 훅 체인 손상, 커스텀 스킬 덮어쓰기, 18KB 초과 조용한 절단","safe_en":"Preserves .claude/settings.json & skills; pwos learn enforces 18KB cap","safe_ko":"기존 settings.json·스킬 무손상 보존 + pwos learn 18KB 상한 강제","gate":"PROJECTION_OVER_BUDGET"},{"id":"B3","tier":"starter","arch_en":"2-Binary Multi-Family CLI Host (cc + multi-family kiro + steering/)","arch_ko":"2-바이너리 멀티패밀리 호스트 (cc + kiro + steering/)","risk_en":"Binary count conflated with families; implicit auto model drift","risk_ko":"바이너리 수=패밀리 수 오판 및 auto 모델 침묵 폴백","safe_en":"Routes by (adapter, family, model) -> full_cross_family; pins live catalog","safe_ko":"(어댑터, 패밀리, 모델) 분리 라우팅으로 3-패밀리 독립 확보","gate":"MODEL_EXPLICIT_REQUIRED"},{"id":"B4","tier":"complex","arch_en":"Legacy Multi-Runtime Drift Repo (claude_*.py, codex_*.py, non-portable FM)","arch_ko":"멀티-런타임 드리프트 레포 (런타임 접두어 훅·비이식 프런트매터)","risk_en":"Skill disappearance across runtimes; duplicated hook sprawl","risk_ko":"특정 런타임에서 스킬 증발 및 런타임별 스크립트 중복 난립","safe_en":"zero-hardcoding-lint catches duplicate stems; pwos learn blocks vanish FM","safe_ko":"중복 훅 스템 정적 탐지 + 비이식 프런트매터 제안 단계 차단","gate":"HS001_RUNTIME_PREFIXED_DUPLICATE / FRONTMATTER_VANISH_HAZARD"},{"id":"B5","tier":"complex","arch_en":"Existing Python Monorepo (pyproject.toml, uv.lock, .venv/, host pytest)","arch_ko":"기존 Python 모노레포 (pyproject.toml·uv.lock·기존 pytest)","risk_en":"Dependency clash or mutating host pyproject.toml","risk_ko":"기존 의존성 충돌 및 호스트 pyproject.toml 오염","safe_en":"External uv sidecar venv (dependencies=[]) coexists with zero host edits","safe_ko":"외부 uv 사이드카 venv 격리 설치로 호스트 pyproject.toml·테스트 무손상","gate":"host pytest + pwos rc=0"},{"id":"B6","tier":"complex","arch_en":"Proxy-Polluted Enterprise Host (HTTP/HTTPS/ALL_PROXY + pip-less uv)","arch_ko":"프록시 오염·pip-less 기업 호스트 (HTTP/ALL_PROXY + CLAUDECODE)","risk_en":"Loopback hijacking, pip-less crash, parent env bleed","risk_ko":"루프백 프록시 납치, pip 부재 오류, 부모 세션 환경 누출","safe_en":"Non-editable uv venv passes local_echo.py; seats strip full env_strip_vars","safe_ko":"non-editable 외부 venv에서 오염 프록시 통과 + 시트 env -u 완전 정화","gate":"env_strip_vars + local_echo rc=0"},{"id":"B7","tier":"live","arch_en":"Dirty Git Worktree + Uncommitted WIP + Untracked .env Secrets","arch_ko":"미커밋 WIP + 미추적 .env 비밀파일 존재 작업트리","risk_en":"Clobbering operator WIP or leaking .env into worker seat kit","risk_ko":"운영자 작업분 유실 또는 .env 파일의 격리 시트 킷 혼입","safe_en":"Preimage snapshot guards WIP; seal-kit refuses .env/.git/keys fail-closed","safe_ko":"사전 스냅샷으로 WIP 보존 + .env/.git/키 파일 킷 봉인 전 차단","gate":"KIT_FORBIDDEN_MARKER / PARENT_TREE_CONTAMINATED"},{"id":"B8","tier":"live","arch_en":"Older Patchwork-OS In-Place Upgrade (Custom --input-json Overlays)","arch_ko":"구버전 Patchwork-OS 인플레이스 업그레이드 (팀 오버라이드 보유)","risk_en":"Losing local overrides or weakening security_locked_keys","risk_ko":"팀 커스텀 오버라이드 소실 또는 보안 잠금 키 우회","safe_en":"3-layer config preserves valid team overlays; rejects locked-key mutation","safe_ko":"3계층 설정으로 팀 오버라이드 보존 + 보안 잠금 키 변조 즉시 거부","gate":"LOCKED_KEY_OVERRIDE_REFUSED"},{"id":"B9","tier":"live","arch_en":"Occupied Ports (8765+) + Live Operator/Service Tmux Sessions","arch_ko":"포트 점유 상태 + 운영 중 서비스/운영자 tmux 세션 공존","risk_en":"EADDRINUSE crash or reaping srv-*/arena-*/operator-* sessions","risk_ko":"포트 충돌 크래시 또는 운영자·서비스 tmux 세션 오삭제","safe_en":"--set port=\u003cfree> avoids collision; protected_tmux_globs protects live sessions","safe_ko":"--set port 오버라이드 + protected_tmux_globs로 소유 seat-*만 정밀 회수","gate":"ORPHAN_SESSION_REMAINING (seat-* only)"},{"id":"B10","tier":"assurance","arch_en":"Existing Knowledge Vault / Curated MEMORY.md Index","arch_ko":"기존 지식 볼트 / MEMORY.md 인덱스 보유 환경","risk_en":"Direct corruption of MEMORY.md or unapproved autonomous edits","risk_ko":"MEMORY.md 직접 덮어쓰기 또는 미승인 자율 변경","safe_en":"pwos learn defaults mutations_performed=false and blocks direct MEMORY.md edits","safe_ko":"기본 제안 전용 + MEMORY.md 직접 수정 거부 + 해시 일치 승인 영수증 강제","gate":"INDEX_DIRECT_EDIT_FORBIDDEN"},{"id":"B11","tier":"assurance","arch_en":"Windows + WSL2 Dual-Surface Hybrid (DrvFS /mnt/c + CRLF + PE/ELF)","arch_ko":"Windows + WSL2 혼합 호스트 (DrvFS /mnt/c + CRLF + PE/ELF)","risk_en":"Active kit on /mnt/c, CRLF pipefail\\r crash, zero-tool edit paradox","risk_ko":"DrvFS 권한 유실, CRLF 셸 깨짐, 무도구 시트 파일 편집 모순","safe_en":"Refuses DrvFS; strips CRLF; Mode-A runner bundles inputs & extracts JSON result","safe_ko":"DrvFS 차단 + LF 강제 + Mode-A 무도구 stdin 결합 및 JSON 결과 원자 기록","gate":"DRVFS_ACTIVE_KIT_FORBIDDEN / LF-only"},{"id":"B12","tier":"assurance","arch_en":"High-Assurance Repo + Fault Injection & CAS Race Rollback","arch_ko":"고보증 팀 저장소 + 결함 주입 및 CAS 경합 롤백 훈련","risk_en":"Tampered approval digest or force-pushing over peer HEAD","risk_ko":"변조된 승인 영수증 통과 또는 동료 커밋 강제 덮어쓰기","safe_en":"verify_approval blocks tampered digests; --force-with-lease aborts cleanly","safe_ko":"변조 다이제스트 차단 + stale CAS 푸시 거부로 동료 HEAD 무손상 보존","gate":"PROPOSAL_DIGEST_TAMPERED / CAS abort"}],"viz_families":[{"family_id":"quantitative_charts","title":"Quantitative Charts, Curves & Bridges","categories":[{"id":"bar_or_column_chart","name":"Bar / Grouped / Stacked / Diverging Chart","html_pattern":"Native SVG \u003crect> bars with tabular-nums labels","markdown_parity":"Aligned numeric table with ratio column"},{"id":"pie_or_donut_chart","name":"Pie / Donut / Composition Ring","html_pattern":"Native SVG stroke-dasharray rings with center KPI","markdown_parity":"Percentage share table summing to 100.0%"},{"id":"radar_or_hex_chart","name":"Radar / Spider / 6-Axis Hexagonal Overlay","html_pattern":"Native SVG \u003cpolygon> concentric rings (>= #4A4A4A)","markdown_parity":"Multi-axis score matrix"},{"id":"line_or_area_or_scatter_svg","name":"Line / Area / Scatter / Break-Even Curve","html_pattern":"Native SVG \u003cpolyline>/\u003cpath> curves with crossings","markdown_parity":"Series sample table with crossover coordinates"},{"id":"waterfall_or_bridge_chart","name":"Waterfall / Cost-Delta Bridge Chart","html_pattern":"Native SVG cumulative delta bars from gross to net","markdown_parity":"Stepwise Gross -> Delta -> Net table"},{"id":"sankey_or_chord_or_treemap","name":"Sankey / Chord / Treemap Flow","html_pattern":"Native SVG proportional ribbons or nested blocks","markdown_parity":"Source -> Target -> Weight ledger table"},{"id":"canvas_chart","name":"High-Density 2D Canvas Plot","html_pattern":"Deterministic \u003ccanvas> plot with tabular fallback","markdown_parity":"Keyframe / extrema summary table"},{"id":"external_chart_lib","name":"Opt-In Bundled Chart Library","html_pattern":"Explicitly allowlisted library only when SVG is insufficient","markdown_parity":"Underlying numeric dataset table"}]},{"family_id":"schedule_and_time","title":"Schedules, Gantt Lanes & Temporal Flows","categories":[{"id":"gantt_or_timeline","name":"Gantt Chart / Wave Timeline / Schedule","html_pattern":"Native SVG horizontal time lanes and milestone pills","markdown_parity":"Chronological wave/stage table with gates"}]},{"family_id":"structure_and_flow","title":"Architecture, Logic/Data-Flow & 3D Geometry","categories":[{"id":"svg_diagram","name":"Native Vector Diagram Container (svg.diag)","html_pattern":"\u003csvg class='diag' role='img' aria-label='...' viewBox='...'>","markdown_parity":"Structured node-edge adjacency list"},{"id":"svg_data_exact","name":"Exact-Geometry Native Diagram","html_pattern":"svg.diag with data-exact-diagram='true' and unique data-diagram-id","markdown_parity":"Exact topology and boundary specification table"},{"id":"flow_or_dag_or_state_chain","name":"Logic Flow / Data-Flow Pipeline / DAG / State Chain","html_pattern":"Native SVG directed boxes + arrowheads or numbered rail","markdown_parity":"Ordered Stage -> Gate -> Refusal -> Output list"},{"id":"architecture_or_topology","name":"System Architecture / Multi-Host Topology","html_pattern":"Layered native SVG architecture or node-link graph","markdown_parity":"Component boundary & transport protocol matrix"},{"id":"threejs_or_webgl_3d","name":"3D WebGL Viewport (opt-in)","html_pattern":"Interactive 3D scene with 2D summary fallback","markdown_parity":"Scene node / parameter table"},{"id":"mermaid_block","name":"Live-Initialized Mermaid Graph (opt-in)","html_pattern":"pre.mermaid with bundled runtime and explicit initialize()","markdown_parity":"Adjacency list (never raw unrendered text)"}]},{"family_id":"matrices_and_tables","title":"Comparison Matrices & Interactive Data Tables","categories":[{"id":"heatmap_or_matrix_table","name":"Comparison Matrix / Capability Heatmap","html_pattern":".tablewrap table with tabular-nums and semantic status pills","markdown_parity":"Exact GitHub-Flavored Markdown table"},{"id":"filter_or_sort_table","name":"Filterable & Sortable Data Table","html_pattern":"Client-side select/search/checkbox filters + column sort","markdown_parity":"Complete default-sorted dataset table"}]},{"family_id":"interactive_and_bilingual","title":"Simulators, Bilingual Switching & Progressive Navigation","categories":[{"id":"interactive_simulator_or_calc","name":"Interactive Parameter Simulator / Calculator","html_pattern":"Sliders and numeric inputs with parity-checked JS model","markdown_parity":"Sensitivity matrix + explicit formulas"},{"id":"bilingual_toggle","name":"Bilingual Toggle Control (\u003cENG / KOR>, default ENG)","html_pattern":"Header button switching data-lang='en'|'ko' with aria-pressed","markdown_parity":"English primary sections with parallel Korean mirror blocks"},{"id":"tabs_navigation","name":"Sticky Pill Tab Navigation","html_pattern":"Sticky role='tablist' bar with keyboard & #hash navigation","markdown_parity":"H2 sections with table-of-contents anchors"},{"id":"details_disclosure","name":"Progressive Disclosure Accordions","html_pattern":"Native \u003cdetails>/\u003csummary> for command receipts and proofs","markdown_parity":"Subsections or collapsible Markdown details blocks"}]},{"family_id":"learning_and_verification","title":"Rehearsal, Audio, Math & Stepper Controls","categories":[{"id":"flashcard_or_quiz_or_rehearsal","name":"Interactive Flashcards / Self-Check Cards","html_pattern":"Reveal/hide Q&A cards with mastery counter","markdown_parity":"Structured Q&A checklist"},{"id":"audio_narration_player","name":"Opt-In Audio Narration Player (Off by Default)","html_pattern":"Explicit opt-in only; verified relative audio files","markdown_parity":"Verbatim transcript block"},{"id":"math_formula_or_eq","name":"Structured Equations (.eq / MathML)","html_pattern":"Monospace dashed .eq box with units and definitions","markdown_parity":"Fenced formula block with variable legend"},{"id":"checklist_or_stepper","name":"Interactive Verification Checklist / Stepper","html_pattern":"Ordered checklist with completion counter","markdown_parity":"Markdown task checklist (- [ ])"}]},{"family_id":"narrative_and_evidence","title":"Semantic Anchors, Callouts & Provenance Ledgers","categories":[{"id":"callout_or_badge","name":"Eyebrow Pills, Status Chips, KPI Cards & Callouts","html_pattern":"Hue-coded bordered .card/.kpi/.callout/.badge elements","markdown_parity":"Blockquote alerts and KPI summary tables"}]}]}</script>
 <script>
 "use strict";
 (function () {
@@ -477,6 +547,7 @@ uv pip install --python .venv/bin/python -e ".[dev]"   # Windows: .venv/Scripts/
     htmlEl.setAttribute("lang", v);
     langBtn.setAttribute("aria-pressed", v === "ko" ? "true" : "false");
     renderSubsystems();
+    renderBrownfield();
     renderViz();
   }
   langBtn.addEventListener("click", function () {
@@ -537,8 +608,29 @@ uv pip install --python .venv/bin/python -e ".[dev]"   # Windows: .venv/Scripts/
     document.getElementById("viz-table").innerHTML = head + "<tbody>" + rows.join("") + "</tbody>";
   }
 
+  function renderBrownfield() {
+    var lang = htmlEl.getAttribute("data-lang") || "en";
+    var tier = document.getElementById("bf-tier").value;
+    var q = (document.getElementById("bf-q").value || "").trim().toLowerCase();
+    var rows = D.brownfield.filter(function (r) {
+      if (tier !== "all" && r.tier !== tier) { return false; }
+      if (!q) { return true; }
+      return (r.id + " " + r.arch_en + " " + r.arch_ko + " " + r.risk_en + " " + r.safe_en + " " + r.gate).toLowerCase().indexOf(q) !== -1;
+    });
+    document.getElementById("bf-count").textContent = rows.length + " / " + D.brownfield.length;
+    var head = lang === "ko"
+      ? "<thead><tr><th>ID</th><th>기존 시스템 아키타입</th><th>핵심 충돌 위험</th><th>Patchwork-OS 비파괴 보호</th><th>검증 게이트 / 거부 코드</th></tr></thead>"
+      : "<thead><tr><th>ID</th><th>Existing System Archetype</th><th>Primary Collision Risk</th><th>Non-Destructive Safeguard</th><th>Verified Gate / Refusal</th></tr></thead>";
+    var body = rows.map(function (r) {
+      return "<tr><td><strong>" + esc(r.id) + "</strong></td><td>" + esc(lang === "ko" ? r.arch_ko : r.arch_en) + "</td><td>" + esc(lang === "ko" ? r.risk_ko : r.risk_en) + "</td><td>" + esc(lang === "ko" ? r.safe_ko : r.safe_en) + "</td><td><code>" + esc(r.gate) + "</code></td></tr>";
+    }).join("");
+    document.getElementById("bf-table").innerHTML = head + "<tbody>" + body + "</tbody>";
+  }
+
   document.getElementById("sub-cat").addEventListener("change", renderSubsystems);
   document.getElementById("sub-q").addEventListener("input", renderSubsystems);
+  document.getElementById("bf-tier").addEventListener("change", renderBrownfield);
+  document.getElementById("bf-q").addEventListener("input", renderBrownfield);
   setLang("en");
   var hash = (location.hash || "").replace("#", "");
   if (hash && document.querySelector('section.tab[data-tab="' + hash + '"]')) { showTab(hash); }

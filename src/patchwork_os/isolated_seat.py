@@ -313,16 +313,35 @@ def render_seat_launch_plan(
             f"base64 -di > {remote_prefix}.$$ && LC_ALL=C.UTF-8 bash {remote_prefix}.$$; rc=$?; rm -f {remote_prefix}.$$; exit $rc",
         ])
 
-    # Zero-zombie tmux runner wrapper: remain-on-exit off, EXIT trap, subshell RC capture, atomic meta
+    # Zero-zombie tmux runner wrapper: remain-on-exit off, subshell RC capture, atomic meta.
+    # In readonly_audit with zero-tool stdin adapters (e.g. cc --tools ""), bundle charge.md +
+    # inputs/* onto stdin and atomically extract the JSON `result` field into task_result.md so
+    # zero-tool isolation and ANSWER_UNEDITED_PREIMAGE proof both hold without contradiction.
     quoted_cmd = " ".join(shlex.quote(x) for x in full_inner_argv)
-    stdin_redir = " < charge.md" if spec.get("supports_stdin_charge") else ""
+    if mode == "readonly_audit" and spec.get("supports_stdin_charge") and spec.get("extract_stdout_json_result_in_readonly"):
+        exec_block = (
+            "( { cat charge.md; "
+            'for f in inputs/*; do [ -f "$f" ] && printf \'\\n=== INPUT: %s ===\\n\' "$f" && cat "$f"; done; } '
+            f"| {quoted_cmd} > seat.out.txt 2> seat.err.txt )\n"
+            "_rc=$?\n"
+            'if [ "$_rc" -eq 0 ] && [ -s seat.out.txt ]; then\n'
+            '  python3 -B -c \'import json, pathlib; raw=json.loads(pathlib.Path("seat.out.txt").read_text(encoding="utf-8")); '
+            'txt=str(raw.get("result","")).strip(); '
+            'txt and pathlib.Path("task_result.md.tmp").write_text(txt+"\\n", encoding="utf-8")\' '
+            '&& [ -s task_result.md.tmp ] && mv -f task_result.md.tmp task_result.md || true\n'
+            "fi\n"
+        )
+    elif spec.get("supports_stdin_charge"):
+        exec_block = f"( {quoted_cmd} < charge.md > seat.out.txt 2> seat.err.txt )\n_rc=$?\n"
+    else:
+        exec_block = f'( {quoted_cmd} "$(cat charge.md)" > seat.out.txt 2> seat.err.txt )\n_rc=$?\n'
+
     runner_script = (
         "#!/usr/bin/env bash\n"
         "set -uo pipefail\n"
         'if [ -n "${TMUX_PANE:-}" ]; then tmux set-option -p -t "$TMUX_PANE" remain-on-exit off 2>/dev/null || true; fi\n'
         f"cd {shlex.quote(seat_dir)} || exit 1\n"
-        f"( {quoted_cmd}{stdin_redir} > seat.out.txt 2> seat.err.txt )\n"
-        "_rc=$?\n"
+        f"{exec_block}"
         'printf \'{"seat":"%s","rc":%s,"status":"exited"}\\n\' '
         f"{shlex.quote(seat)} \"$_rc\" > seat.meta.json.tmp.$$ && mv -f seat.meta.json.tmp.$$ seat.meta.json\n"
         'exit "$_rc"\n'

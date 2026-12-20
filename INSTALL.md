@@ -167,3 +167,7 @@ Follow the 7-stage non-destructive merge procedure in `docs/architecture/assimil
 - Interactive OS-agnostic guide (`Windows` / `WSL2` / `macOS` / `Linux`, English default + `<ENG / KOR>` toggle): `docs/guides/patchwork-os-install-and-architecture-guide.html` (Markdown mirror: `docs/guides/patchwork-os-install-and-architecture-guide.md`).
 - Single- and multi-machine WSL zero-context sealed-kit seats (`cc`, `kiro`, `custom_cli`): `docs/architecture/isolated-seat-wsl-deploy.md` and `pwos isolated-seat --config-json config/isolated_seat.example.json contract`.
 - Cross-runtime mirror-parity learning persistence: `pwos learn --config-json config/learn_engine.example.json contract`.
+
+## 8. Staged Adoption on Established Systems (Brownfield B1-B12)
+
+- Pre-existing repositories, custom hooks, multi-runtime drift, existing `pyproject.toml`/`uv.lock`, proxy-polluted hosts, dirty Git WIP, occupied ports, and rollback drills: see `docs/architecture/established-host-migration-matrix.md` and run `pytest tests/test_established_host_assimilation_matrix.py`.

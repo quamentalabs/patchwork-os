@@ -43,15 +43,17 @@
 git clone <repository-url> patchwork-os && cd patchwork-os
 ```
 
-- After `uv pip install -e ".[dev]"`, invoke commands either through the venv entry script (`.venv/bin/pwos ...` on Linux/WSL/macOS, `.venv\Scripts\pwos.exe ...` on Windows) or portably via `.venv/bin/python -B -m patchwork_os ...` (no shell activation required).
-- *(한국어)* `uv pip install -e ".[dev]"` 이후 가상환경을 활성화하지 않아도 `.venv/bin/pwos`(Windows `.venv\Scripts\pwos.exe`) 또는 `.venv/bin/python -B -m patchwork_os ...`로 12개 서브시스템을 즉시 실행할 수 있습니다.
+- Install non-editably into an external isolated `uv` venv (`uv venv ~/venvs/pwos --python 3.12 && uv pip install --python ~/venvs/pwos/bin/python ".[dev]"`; Windows: `$env:USERPROFILE\venvs\pwos\Scripts\python.exe`), then run smoke verification against a fresh nonexistent directory (`~/venvs/pwos/bin/python -B examples/local_echo.py --workspace /tmp/pwos-smoke-new`). Use `-e ".[dev]"` in a repo-local `.venv` only for active source editing.
+- *(한국어)* 비파괴 표준 설치는 저장소 외부 `uv` venv(`~/venvs/pwos`)에 non-editable 설치(`uv pip install --python ... ".[dev]"`) 후 존재하지 않는 새 디렉터리로 `examples/local_echo.py --workspace /tmp/pwos-smoke-new`를 검증합니다(소스 개발 시에만 저장소 내부 `.venv` editable `-e` 사용).
 
 | OS / Surface | `uv`-First Isolated Venv Install | Direct Zero-Install Check | Key OS Guardrail |
 | :--- | :--- | :--- | :--- |
 | **Windows (PowerShell)** | `uv venv .venv --python 3.12` then `uv pip install --python .venv/Scripts/python.exe -e ".[dev]"` | `$env:PYTHONPATH="src"; python -X utf8 -B -m patchwork_os doctor` | Always pass `CREATE_NO_WINDOW` and `shell=False`; avoid PS 5.1 `&&` chaining. |
-| **WSL2 (Ubuntu/Debian)** | `uv venv ~/venvs/pwos --python 3.12 && uv pip install --python ~/venvs/pwos/bin/python -e ".[dev]"` | `PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor` | Keep active checkouts & isolated kits on native Linux ext4/tmp, never `/mnt/<drive>` DrvFS. |
+| **WSL2 (Ubuntu/Debian)** | `uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -e ".[dev]"` | `PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor` | Keep active checkouts, `.venv`, & isolated kits on native Linux ext4/tmp (e.g. `~/work/patchwork-os`), never `/mnt/<drive>` DrvFS. |
 | **macOS** | `uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -e ".[dev]"` | `PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor` | Never mutate system macOS Python; use isolated `uv` venv. |
 | **Linux (Native/SSH)** | `uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -e ".[dev]"` | `PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor` | Works on pip-less `uv` venvs and headless SSH (`LC_ALL=C.UTF-8`). |
+
+- Built-in top-level `pwos doctor` probes every configured runtime adapter binary; `pwos wait-decision --config-json config/domain_cmd_store.example.json --store-root <dir> --after-seq auto --timeout 300` waits on verified decision ledgers.
 
 ## 3. 3-Layer Config & 7-Stage Non-Destructive Assimilation (3계층 설정 및 7단계 흡수)
 
@@ -59,16 +61,36 @@ git clone <repository-url> patchwork-os && cd patchwork-os
 - **Stages**: `S1 Snapshot & Inventory` -> `S2 Capability Gap Map` -> `S3 Boundary Lock` -> `S4 Isolated Staging` -> `S5 Cross-Family Verification` -> `S6 Rollback-Safe Merge (CAS)` -> `S7 Closed-Loop Audit`.
 - *(한국어)* 모든 서브시스템은 `config-json < input-json < --set` 3계층 우선순위와 `security_locked_keys` 잠금을 공유하며, 기존 저장소를 파괴하지 않는 7단계 비파괴 흡수 절차(`S1~S7`)로 점진 통합합니다.
 
-## 4. Single- & Multi-Machine WSL Zero-Context Isolated Seat Deploy (WSL 격리 시트 배포)
+## 4. Staged Adoption on Established Systems: Brownfield Matrix B1-B12 (기존 구축 시스템 단계적 도입)
 
-- **CLI Verbs**: `pwos isolated-seat` provides `contract`, `route-inventory`, `seal-kit`, `plan-launch --emit-runner-script`, `verify-result`, and `render-residue-probe`. Built-in top-level `pwos wait-decision` waits on decision ledgers.
+- **4-Phase Protocol**: `Phase 0 Read-Only Probe` (preimage capture, zero writes) -> `Phase 1 Sidecar Coexistence` (external `uv` venv, zero host `pyproject.toml` mutation) -> `Phase 2 Selective Adoption` (`--input-json` team overlay, 18 KB / vanish / lock gates) -> `Phase 3 Cross-Family CAS & Verified Rollback` (`composer != validator`, `--force-with-lease`, backup ref restore).
+- *(한국어)* 기존 시스템의 성숙도를 특정하지 않고 12개 현실 아키타입(`B1`~`B12`)을 4단계 비파괴 프로토콜과 자동 스트레스 테스트(`tests/test_established_host_assimilation_matrix.py`)로 검증했습니다. 상세 규격: `docs/architecture/established-host-migration-matrix.md`.
+
+| ID | Existing System Archetype (ENG) | 기존 시스템 아키타입 (KOR) | Non-Destructive Safeguard | Verified Gate / Refusal |
+| :--- | :--- | :--- | :--- | :--- |
+| **B1** | Minimal Git Repo (AGENTS.md + custom scripts/) | 초기 Git 레포 (AGENTS.md + 커스텀 scripts/) | pwos init writes strictly under .patchwork/; 0 existing bytes changed | `preimage SHA-256 unchanged` |
+| **B2** | Claude-Heavy Repo (.claude/hooks + custom skills + >18KB CLAUDE.md) | Claude 중심 레포 (기존 훅·커스텀 스킬·18KB 초과 CLAUDE.md) | Preserves .claude/settings.json & skills; pwos learn enforces 18KB cap | `PROJECTION_OVER_BUDGET` |
+| **B3** | 2-Binary Multi-Family CLI Host (cc + multi-family kiro + steering/) | 2-바이너리 멀티패밀리 호스트 (cc + kiro + steering/) | Routes by (adapter, family, model) -> full_cross_family; pins live catalog | `MODEL_EXPLICIT_REQUIRED` |
+| **B4** | Legacy Multi-Runtime Drift Repo (claude_*.py, codex_*.py, non-portable FM) | 멀티-런타임 드리프트 레포 (런타임 접두어 훅·비이식 프런트매터) | zero-hardcoding-lint catches duplicate stems; pwos learn blocks vanish FM | `HS001_RUNTIME_PREFIXED_DUPLICATE / FRONTMATTER_VANISH_HAZARD` |
+| **B5** | Existing Python Monorepo (pyproject.toml, uv.lock, .venv/, host pytest) | 기존 Python 모노레포 (pyproject.toml·uv.lock·기존 pytest) | External uv sidecar venv (dependencies=[]) coexists with zero host edits | `host pytest + pwos rc=0` |
+| **B6** | Proxy-Polluted Enterprise Host (HTTP/HTTPS/ALL_PROXY + pip-less uv) | 프록시 오염·pip-less 기업 호스트 (HTTP/ALL_PROXY + CLAUDECODE) | Non-editable uv venv passes local_echo.py; seats strip full env_strip_vars | `env_strip_vars + local_echo rc=0` |
+| **B7** | Dirty Git Worktree + Uncommitted WIP + Untracked .env Secrets | 미커밋 WIP + 미추적 .env 비밀파일 존재 작업트리 | Preimage snapshot guards WIP; seal-kit refuses .env/.git/keys fail-closed | `KIT_FORBIDDEN_MARKER / PARENT_TREE_CONTAMINATED` |
+| **B8** | Older Patchwork-OS In-Place Upgrade (Custom --input-json Overlays) | 구버전 Patchwork-OS 인플레이스 업그레이드 (팀 오버라이드 보유) | 3-layer config preserves valid team overlays; rejects locked-key mutation | `LOCKED_KEY_OVERRIDE_REFUSED` |
+| **B9** | Occupied Ports (8765+) + Live Operator/Service Tmux Sessions | 포트 점유 상태 + 운영 중 서비스/운영자 tmux 세션 공존 | --set port=<free> avoids collision; protected_tmux_globs protects live sessions | `ORPHAN_SESSION_REMAINING (seat-* only)` |
+| **B10** | Existing Knowledge Vault / Curated MEMORY.md Index | 기존 지식 볼트 / MEMORY.md 인덱스 보유 환경 | pwos learn defaults mutations_performed=false and blocks direct MEMORY.md edits | `INDEX_DIRECT_EDIT_FORBIDDEN` |
+| **B11** | Windows + WSL2 Dual-Surface Hybrid (DrvFS /mnt/c + CRLF + PE/ELF) | Windows + WSL2 혼합 호스트 (DrvFS /mnt/c + CRLF + PE/ELF) | Refuses DrvFS; strips CRLF; Mode-A runner bundles inputs & extracts JSON result | `DRVFS_ACTIVE_KIT_FORBIDDEN / LF-only` |
+| **B12** | High-Assurance Repo + Fault Injection & CAS Race Rollback | 고보증 팀 저장소 + 결함 주입 및 CAS 경합 롤백 훈련 | verify_approval blocks tampered digests; --force-with-lease aborts cleanly | `PROPOSAL_DIGEST_TAMPERED / CAS abort` |
+
+## 5. Single- & Multi-Machine WSL Zero-Context Isolated Seat Deploy (WSL 격리 시트 배포)
+
+- **CLI Verbs**: `pwos isolated-seat` provides `contract`, `route-inventory`, `seal-kit`, `plan-launch --emit-runner-script`, `verify-result`, and `render-residue-probe`. All POSIX commands run inside WSL2/Linux using `.venv/bin/pwos` (from Windows PowerShell, delegate via `wsl.exe -- bash -lc ...`).
 - **Single-Machine (`single_machine_wsl`)**: Windows host -> `wsl.exe -e tmux new-session -d -s seat-<wave>--<seat>` -> native Linux `/tmp/pwos-seats/<wave>/<seat>` (`0700`).
 - **Multi-Machine (`multi_machine_ssh_wsl`)**: Host A -> `ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -p <port>` (requires `known_hosts` pre-registration and LF-only base64 stdin) -> remote Linux/WSL `/tmp/pwos-seats/<wave>/<seat>` (`0700`).
 - **Core Refusal Codes**: `DRVFS_ACTIVE_KIT_FORBIDDEN`, `KIT_SYMLINK_FORBIDDEN`, `KIT_FORBIDDEN_MARKER`, `BYPASS_ON_READONLY_REFUSED`, `ANSWER_UNEDITED_PREIMAGE`, `PARENT_TREE_CONTAMINATED`, `KIT_INPUT_MUTATED`, `RESULT_LEASE_REFUSED`, `MODEL_EXPLICIT_REQUIRED`, `MODEL_NOT_IN_LIVE_CATALOG`, `ORPHAN_SESSION_REMAINING`.
 - *(한국어)* 단일 머신(로컬 WSL2)과 다중 머신(SSH->원격 WSL/Linux) 모두 네이티브 ext4/tmp `0700` 봉인 킷, 환경변수 정화(`env -u`), `cc`+멀티패밀리 `kiro` 역량 분리 라우팅, 사전 해시 편집 증명 및 고아 세션 0건(`orphan_count == 0`)을 강제합니다.
 - Full procedure, rules (`R1..R10`), and 4 patterns + 14 antipatterns: `docs/architecture/isolated-seat-wsl-deploy.md`.
 
-## 5. Twelve Pure-Stdlib CLI Subsystems (12개 순수 표준라이브러리 CLI 서브시스템)
+## 6. Twelve Pure-Stdlib CLI Subsystems (12개 순수 표준라이브러리 CLI 서브시스템)
 
 | Command | Module | Config | Purpose (ENG) | 역할 (KOR) |
 | :--- | :--- | :--- | :--- | :--- |
@@ -85,7 +107,7 @@ git clone <repository-url> patchwork-os && cd patchwork-os
 | `pwos isolated-seat` | `isolated_seat.py` | `config/isolated_seat.example.json` | Single- and multi-machine WSL zero-context sealed-kit seat planner and verifier. | 단일/다중 머신 WSL 무맥락 봉인 킷 시트 배포 계획·검증기. |
 | `pwos learn` | `learn_engine.py` | `config/learn_engine.example.json` | Cross-runtime mirror-parity learning classifier, budget checker, and approval gate. | 크로스-런타임 미러 패리티 학습 분류·예산 검증·승인 게이트. |
 
-## 6. Complete 7 Families x 26 Visualization Categories (26개 전체 시각화 카테고리)
+## 7. Complete 7 Families x 26 Visualization Categories (26개 전체 시각화 카테고리)
 
 | # | Family | Category ID | Standalone HTML Form | Mirror-Parity Markdown Form |
 | ---: | :--- | :--- | :--- | :--- |
