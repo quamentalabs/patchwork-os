@@ -71,7 +71,7 @@ def main() -> int:
     config = json.loads(config_path.read_text(encoding="utf-8"))
     # "muse" is only a configuration slot here, not a native vendor session.
     config["runtimes"]["muse"] = {
-        "executable": str(Path(sys.executable).resolve()),
+        "executable": str(Path(sys.executable)),
         "args": ["-u", str(payload)],
         "delivery": "stdin", "model": None, "effort": None,
     }

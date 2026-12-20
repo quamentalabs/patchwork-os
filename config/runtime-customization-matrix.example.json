@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-runtime-customization-matrix",
+  "_doc": "Runtime-agnostic customization constraints and byte-budget SSoT. Individual runtime guides act only as constraint inputs; all projected instruction blocks must fit within common_denominator_rule_bytes.",
+  "ssot_policy": {
+    "single_source_of_truth": [
+      "config/machine_sync/host-rules.example.json",
+      "config/runtime-customization-matrix.example.json",
+      "config/machine_sync/hook-registry.example.json",
+      "skills/*/SKILL.md"
+    ],
+    "runtime_specific_docs_role": "constraint_input_only",
+    "common_denominator_rule_bytes": 18000,
+    "common_denominator_skill_md_bytes": 16384,
+    "projection_mode": "compact",
+    "ledger_doc": "docs/architecture/agnostic-runtime-projection.md"
+  },
+  "runtimes": {
+    "runtime-alpha": {
+      "os_supported": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "user_rule_path": "~/.alpha/RULES.md",
+      "repo_rule_path": "CLAUDE.md",
+      "skill_root": ".claude/skills",
+      "max_rule_file_bytes": 32768,
+      "max_skill_md_bytes": 16384,
+      "allowed_frontmatter_keys": [
+        "name",
+        "description",
+        "argument-hint",
+        "disable-model-invocation",
+        "user-invocable"
+      ],
+      "disable_model_invocation_safe": true,
+      "supports_at_import": true
+    },
+    "runtime-beta": {
+      "os_supported": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "user_rule_path": "~/.beta/AGENTS.md",
+      "repo_rule_path": "AGENTS.md",
+      "skill_root": ".agents/skills",
+      "max_rule_file_bytes": 32768,
+      "max_skill_md_bytes": 16384,
+      "allowed_frontmatter_keys": [
+        "name",
+        "description"
+      ],
+      "disable_model_invocation_safe": false,
+      "supports_at_import": false
+    },
+    "runtime-gamma": {
+      "os_supported": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "user_rule_path": "~/.gamma/GEMINI.md",
+      "repo_rule_path": "GEMINI.md",
+      "skill_root": ".agents/skills",
+      "max_rule_file_bytes": 24000,
+      "max_skill_md_bytes": 16384,
+      "allowed_frontmatter_keys": [
+        "name",
+        "description"
+      ],
+      "disable_model_invocation_safe": false,
+      "supports_at_import": false
+    },
+    "runtime-delta": {
+      "os_supported": [
+        "windows",
+        "linux",
+        "macos"
+      ],
+      "user_rule_path": "~/.delta/steering/host-rules.md",
+      "repo_rule_path": ".delta/steering/host-rules.md",
+      "skill_root": ".agents/skills",
+      "max_rule_file_bytes": 24000,
+      "max_skill_md_bytes": 16384,
+      "allowed_frontmatter_keys": [
+        "name",
+        "description"
+      ],
+      "disable_model_invocation_safe": false,
+      "supports_at_import": false
+    }
+  }
+}

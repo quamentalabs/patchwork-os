@@ -15,7 +15,7 @@ import uuid
 
 from .hub_spoke_gate import resolve_canonical_three_tier_models
 
-SUPPORTED_DEPLOY_RUNTIMES: tuple[str, ...] = ("cc", "codex", "agy", "muse")
+SUPPORTED_DEPLOY_RUNTIMES: tuple[str, ...] = ("cc", "codex", "agy", "muse", "kiro", "custom_cli")
 SUPPORTED_DEPLOY_SURFACES: tuple[str, ...] = ("cli", "ide", "desktop_app")
 SUPPORTED_EFFORT_LEVELS: tuple[str, ...] = ("max", "xhigh", "high", "medium", "low")
 
@@ -72,6 +72,7 @@ def plan_inter_cli_dispatch(
     host: str = "agnostic",
     dry_run: bool = True,
     registry_path: Optional[Path] = None,
+    allowed_runtimes: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
     """Describe a dispatch plan; only dry_run=True is supported.
 
@@ -84,7 +85,12 @@ def plan_inter_cli_dispatch(
             "live execution is not implemented"
         )
     runtime = target_runtime.strip().lower()
-    if runtime not in SUPPORTED_DEPLOY_RUNTIMES:
+    valid_runtimes = (
+        tuple(r.strip().lower() for r in allowed_runtimes if r and r.strip())
+        if allowed_runtimes is not None
+        else SUPPORTED_DEPLOY_RUNTIMES
+    )
+    if runtime not in valid_runtimes:
         raise ValueError(f"Unsupported target_runtime: {target_runtime!r}")
     if surface not in SUPPORTED_DEPLOY_SURFACES:
         raise ValueError(f"Unsupported surface: {surface!r}")
@@ -102,17 +108,21 @@ def plan_inter_cli_dispatch(
     task_bytes = t_path.read_bytes()
     task_sha256 = hashlib.sha256(task_bytes).hexdigest()
 
-    models_3tier = resolve_canonical_three_tier_models(
-        cognitive_stage=cognitive_stage,
-        registry_path=registry_path,
-    )
-    selected_list = models_3tier[runtime]["selected_models"]
-    clamped_idx = max(0, min(tier_index, len(selected_list) - 1))
-    resolved_model = (
-        model_override.strip()
-        if model_override and model_override.strip() and model_override.strip() != "default"
-        else selected_list[clamped_idx]
-    )
+    if model_override and model_override.strip() and model_override.strip() != "default":
+        resolved_model = model_override.strip()
+    else:
+        models_3tier = resolve_canonical_three_tier_models(
+            cognitive_stage=cognitive_stage,
+            registry_path=registry_path,
+        )
+        if runtime in models_3tier and models_3tier[runtime].get("selected_models"):
+            selected_list = models_3tier[runtime]["selected_models"]
+            clamped_idx = max(0, min(tier_index, len(selected_list) - 1))
+            resolved_model = selected_list[clamped_idx]
+        else:
+            raise ValueError(
+                f"model_override is required for adapter {runtime!r} without a built-in tier catalog"
+            )
 
     child_session = f"child-{uuid.uuid5(uuid.NAMESPACE_DNS, f'{owner_session}:{run_id}')}"
     result_dir = ws_root / ".scratch" / "session-state" / owner_session / "tasks" / run_id
@@ -259,4 +269,189 @@ def verify_inter_cli_completion_contract(
         "answer_path": answer_path.as_posix(),
         "answer_sha256": actual_sha,
         "size_bytes": len(answer_bytes),
+    }
+
+
+def verify_cross_family_capability_routing(
+    assignments: Mapping[str, Mapping[str, Any]],
+    *,
+    require_distinct_composer_validator: bool = True,
+) -> Dict[str, Any]:
+    """Evaluate role-separation independence by model_family rather than CLI binary count.
+
+    A host with 1 or 2 CLI adapters can still achieve full cross-family verification when
+    a multi-provider adapter exposes distinct model families for composer, validator,
+    and synthesizer roles. Conversely, when fewer distinct model families are available,
+    this check reports the exact degradation grade rather than fabricating separation.
+    """
+    if not assignments:
+        return {
+            "valid": False,
+            "code": "ASSIGNMENTS_EMPTY",
+            "cross_family_verified": False,
+            "coverage_grade": "unconfigured",
+            "distinct_adapters": 0,
+            "distinct_families": 0,
+            "roles": {},
+        }
+
+    normalized: Dict[str, Dict[str, str]] = {}
+    for role, entry in assignments.items():
+        r_key = str(role).strip().lower()
+        if not r_key or not isinstance(entry, Mapping):
+            return {
+                "valid": False,
+                "code": f"ROLE_ENTRY_INVALID:{role}",
+                "cross_family_verified": False,
+                "coverage_grade": "invalid",
+                "distinct_adapters": 0,
+                "distinct_families": 0,
+                "roles": {},
+            }
+        adapter_id = str(entry.get("adapter_id", "")).strip().lower()
+        model_family = str(entry.get("model_family", "")).strip().lower()
+        model_id = str(entry.get("model_id", "")).strip()
+        if not adapter_id or not model_family or not model_id:
+            return {
+                "valid": False,
+                "code": f"ROLE_FIELDS_INCOMPLETE:{r_key}",
+                "cross_family_verified": False,
+                "coverage_grade": "invalid",
+                "distinct_adapters": 0,
+                "distinct_families": 0,
+                "roles": {},
+            }
+        normalized[r_key] = {
+            "adapter_id": adapter_id,
+            "model_family": model_family,
+            "model_id": model_id,
+        }
+
+    comp = normalized.get("composer")
+    val = normalized.get("validator")
+    if require_distinct_composer_validator and comp and val:
+        same_family = comp["model_family"] == val["model_family"]
+        same_tuple = (
+            comp["adapter_id"] == val["adapter_id"]
+            and comp["model_family"] == val["model_family"]
+            and comp["model_id"] == val["model_id"]
+        )
+        if same_tuple:
+            return {
+                "valid": False,
+                "code": "SELF_VALIDATION_FORBIDDEN",
+                "cross_family_verified": False,
+                "coverage_grade": "self_validation_rejected",
+                "distinct_adapters": len({v["adapter_id"] for v in normalized.values()}),
+                "distinct_families": len({v["model_family"] for v in normalized.values()}),
+                "roles": normalized,
+            }
+        if same_family:
+            return {
+                "valid": True,
+                "code": "DEGRADED_SAME_FAMILY_SEPARATE_INSTANCE",
+                "cross_family_verified": False,
+                "coverage_grade": "degraded_same_family_distinct_session",
+                "distinct_adapters": len({v["adapter_id"] for v in normalized.values()}),
+                "distinct_families": len({v["model_family"] for v in normalized.values()}),
+                "roles": normalized,
+            }
+
+    distinct_adapters = len({v["adapter_id"] for v in normalized.values()})
+    distinct_families = len({v["model_family"] for v in normalized.values()})
+    role_count = len(normalized)
+    if distinct_families >= role_count and role_count >= 2:
+        grade = "full_cross_family"
+        cross_ok = True
+        code = "OK"
+    elif distinct_families >= 2:
+        grade = "partial_cross_family"
+        cross_ok = bool(comp and val and comp["model_family"] != val["model_family"])
+        code = "OK_PARTIAL_FAMILY_REUSE"
+    else:
+        grade = "single_family_only"
+        cross_ok = False
+        code = "DEGRADED_SINGLE_FAMILY_ONLY"
+
+    return {
+        "valid": True,
+        "code": code,
+        "cross_family_verified": cross_ok,
+        "coverage_grade": grade,
+        "distinct_adapters": distinct_adapters,
+        "distinct_families": distinct_families,
+        "roles": normalized,
+    }
+
+
+def resolve_adapter_capabilities(
+    inventory: Sequence[Mapping[str, Any]],
+    *,
+    roles: Sequence[str] = ("composer", "validator", "synthesizer"),
+) -> Dict[str, Any]:
+    """Select role assignments from an arbitrary host inventory of (adapter_id, model_family, model_id).
+
+    Maximizes distinct model_family separation first and distinct adapter_id second,
+    independently of how many CLI binaries exist on the host.
+    """
+    candidates: List[Dict[str, str]] = []
+    for item in inventory:
+        adapter_id = str(item.get("adapter_id", "")).strip().lower()
+        model_family = str(item.get("model_family", "")).strip().lower()
+        model_id = str(item.get("model_id", "")).strip()
+        if adapter_id and model_family and model_id:
+            candidates.append(
+                {
+                    "adapter_id": adapter_id,
+                    "model_family": model_family,
+                    "model_id": model_id,
+                }
+            )
+    if not candidates:
+        return {
+            "ok": False,
+            "code": "CAPABILITY_INVENTORY_EMPTY",
+            "assignments": {},
+            "routing": verify_cross_family_capability_routing({}),
+        }
+
+    assignments: Dict[str, Dict[str, str]] = {}
+    used_families: set[str] = set()
+    used_adapters: set[str] = set()
+    used_models: set[tuple[str, str, str]] = set()
+
+    for role in roles:
+        chosen: Optional[Dict[str, str]] = None
+        # Priority 1: unseen family AND unseen adapter
+        for c in candidates:
+            if c["model_family"] not in used_families and c["adapter_id"] not in used_adapters:
+                chosen = c
+                break
+        # Priority 2: unseen family (multi-family adapter on same binary)
+        if chosen is None:
+            for c in candidates:
+                if c["model_family"] not in used_families:
+                    chosen = c
+                    break
+        # Priority 3: unseen (adapter, family, model) tuple
+        if chosen is None:
+            for c in candidates:
+                key = (c["adapter_id"], c["model_family"], c["model_id"])
+                if key not in used_models:
+                    chosen = c
+                    break
+        # Priority 4: fallback to first available entry (degraded explicitly reported)
+        if chosen is None:
+            chosen = candidates[0]
+        assignments[role] = dict(chosen)
+        used_families.add(chosen["model_family"])
+        used_adapters.add(chosen["adapter_id"])
+        used_models.add((chosen["adapter_id"], chosen["model_family"], chosen["model_id"]))
+
+    routing = verify_cross_family_capability_routing(assignments)
+    return {
+        "ok": bool(routing["valid"]),
+        "code": routing["code"],
+        "assignments": assignments,
+        "routing": routing,
     }

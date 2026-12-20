@@ -208,3 +208,9 @@ behavior, create your own installed package using the
 Model a producer and a typed consumer and publish a detached snapshot.
 Use verified file envelopes across processes. Keep private dependencies,
 data, credentials and executable profiles outside the public package.
+
+## Persistent Loopback Daemon & Stale-Token Waiter Hygiene
+
+- **Non-colliding daemon namespace (`srv-*`)**: When running `pwos cmd serve` on a remote host, launch it inside a detached supervisor or dedicated `tmux` session whose name does not match the agent pane filter prefix (use `srv-*`, never `ck2-*`). Ephemeral SSH child processes die when the SSH channel closes, and colliding session names self-capture the server inside the agent pane list.
+- **Post-restart API token rotation**: Restarting the loopback server rotates its private local API token. Immediately stop any pre-restart decision waiter holding the old token and re-arm a fresh waiter against the current token and latest sequence cursor.
+- **Long-idle decision waiters**: Configure finite-but-generous timeouts (up to `86400s` or explicit indefinite decision wait where supported) so overnight idle periods do not trigger repetitive timeout wakeup churn.
