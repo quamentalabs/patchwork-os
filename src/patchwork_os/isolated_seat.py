@@ -333,6 +333,28 @@ def render_seat_launch_plan(
         )
     elif spec.get("supports_stdin_charge"):
         exec_block = f"( {quoted_cmd} < charge.md > seat.out.txt 2> seat.err.txt )\n_rc=$?\n"
+    elif mode == "readonly_audit":
+        # Non-stdin multi-family adapters (e.g. kiro stream-json): bundle charge.md + inputs/* into
+        # a single prompt and extract final assistant text from NDJSON/plain stdout into task_result.md.
+        exec_block = (
+            "{ cat charge.md; "
+            'for f in inputs/*; do [ -f "$f" ] && printf \'\\n=== INPUT: %s ===\\n\' "$f" && cat "$f"; done; '
+            "} > combined_charge.txt\n"
+            f'( {quoted_cmd} "$(cat combined_charge.txt)" > seat.out.txt 2> seat.err.txt )\n'
+            "_rc=$?\n"
+            'if [ "$_rc" -eq 0 ] && [ -s seat.out.txt ]; then\n'
+            '  python3 -B -c \'import json, pathlib; lines=pathlib.Path("seat.out.txt").read_text(encoding="utf-8", errors="replace").splitlines(); '
+            'parts=[];\n'
+            'for ln in lines:\n'
+            '  try:\n'
+            '    obj=json.loads(ln); t=obj.get("result") or obj.get("text") or obj.get("content") or ""\n'
+            '    if isinstance(t, str) and t.strip(): parts.append(t.strip())\n'
+            '  except Exception:\n'
+            '    if ln.strip(): parts.append(ln.strip())\n'
+            'out="\\n".join(parts).strip(); out and pathlib.Path("task_result.md.tmp").write_text(out+"\\n", encoding="utf-8")\' '
+            '&& [ -s task_result.md.tmp ] && mv -f task_result.md.tmp task_result.md || true\n'
+            "fi\n"
+        )
     else:
         exec_block = f'( {quoted_cmd} "$(cat charge.md)" > seat.out.txt 2> seat.err.txt )\n_rc=$?\n'
 

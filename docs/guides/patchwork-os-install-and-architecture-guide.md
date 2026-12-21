@@ -40,11 +40,12 @@
 ### Step 0: Acquire Repository & Invoke Pattern (저장소 취득 및 실행 경로)
 
 ```bash
-git clone <repository-url> patchwork-os && cd patchwork-os
+git clone <repository-url> patchwork-os
+cd patchwork-os
 ```
 
-- Install non-editably into an external isolated `uv` venv (`uv venv ~/venvs/pwos --python 3.12 && uv pip install --python ~/venvs/pwos/bin/python ".[dev]"`; Windows: `$env:USERPROFILE\venvs\pwos\Scripts\python.exe`), then run smoke verification against a fresh nonexistent directory (`~/venvs/pwos/bin/python -B examples/local_echo.py --workspace /tmp/pwos-smoke-new`). Use `-e ".[dev]"` in a repo-local `.venv` only for active source editing.
-- *(한국어)* 비파괴 표준 설치는 저장소 외부 `uv` venv(`~/venvs/pwos`)에 non-editable 설치(`uv pip install --python ... ".[dev]"`) 후 존재하지 않는 새 디렉터리로 `examples/local_echo.py --workspace /tmp/pwos-smoke-new`를 검증합니다(소스 개발 시에만 저장소 내부 `.venv` editable `-e` 사용).
+- Install non-editably into an external isolated `uv` venv (`uv venv ~/venvs/pwos --python 3.12` then `uv pip install --python ~/venvs/pwos/bin/python ".[dev]"`; Windows: `$env:USERPROFILE\venvs\pwos\Scripts\python.exe`), then run smoke verification against a fresh nonexistent directory (`~/venvs/pwos/bin/python -B examples/local_echo.py --workspace /tmp/pwos-smoke-new`; Windows: `--workspace $env:TEMP\pwos-smoke-new`). Use `-e ".[dev]"` in a repo-local `.venv` only for active source editing.
+- *(한국어)* 비파괴 표준 설치는 저장소 외부 `uv` venv(`~/venvs/pwos`)에 non-editable 설치 후 존재하지 않는 새 디렉터리로 `examples/local_echo.py --workspace /tmp/pwos-smoke-new`(Windows `$env:TEMP\pwos-smoke-new`)를 검증합니다(소스 개발 시에만 저장소 내부 `.venv` editable `-e` 사용).
 
 | OS / Surface | `uv`-First Isolated Venv Install | Direct Zero-Install Check | Key OS Guardrail |
 | :--- | :--- | :--- | :--- |
@@ -83,7 +84,7 @@ git clone <repository-url> patchwork-os && cd patchwork-os
 
 ## 5. Single- & Multi-Machine WSL Zero-Context Isolated Seat Deploy (WSL 격리 시트 배포)
 
-- **CLI Verbs**: `pwos isolated-seat` provides `contract`, `route-inventory`, `seal-kit`, `plan-launch --emit-runner-script`, `verify-result`, and `render-residue-probe`. All POSIX commands run inside WSL2/Linux using `.venv/bin/pwos` (from Windows PowerShell, delegate via `wsl.exe -- bash -lc ...`).
+- **CLI Verbs**: `pwos isolated-seat` provides `contract`, `route-inventory`, `seal-kit`, `plan-launch --kit-mode <readonly_audit|scoped_write> --emit-runner-script`, `verify-result`, and `render-residue-probe`. All POSIX commands run inside WSL2/Linux using `~/venvs/pwos/bin/pwos` (from Windows PowerShell, delegate via `wsl.exe -- bash -lc ...`).
 - **Single-Machine (`single_machine_wsl`)**: Windows host -> `wsl.exe -e tmux new-session -d -s seat-<wave>--<seat>` -> native Linux `/tmp/pwos-seats/<wave>/<seat>` (`0700`).
 - **Multi-Machine (`multi_machine_ssh_wsl`)**: Host A -> `ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -p <port>` (requires `known_hosts` pre-registration and LF-only base64 stdin) -> remote Linux/WSL `/tmp/pwos-seats/<wave>/<seat>` (`0700`).
 - **Core Refusal Codes**: `DRVFS_ACTIVE_KIT_FORBIDDEN`, `KIT_SYMLINK_FORBIDDEN`, `KIT_FORBIDDEN_MARKER`, `BYPASS_ON_READONLY_REFUSED`, `ANSWER_UNEDITED_PREIMAGE`, `PARENT_TREE_CONTAMINATED`, `KIT_INPUT_MUTATED`, `RESULT_LEASE_REFUSED`, `MODEL_EXPLICIT_REQUIRED`, `MODEL_NOT_IN_LIVE_CATALOG`, `ORPHAN_SESSION_REMAINING`.

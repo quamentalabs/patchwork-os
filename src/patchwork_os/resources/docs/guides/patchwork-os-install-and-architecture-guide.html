@@ -261,8 +261,9 @@ details[open] summary{color:var(--ai)}
       </table>
     </div>
     <h3><span class="en">Universal 5-Step Verification Checklist (Every OS)</span><span class="ko">전 OS 공통 5단계 검증 체크리스트</span></h3>
-    <pre class="code"># 0. Acquire repository and enter workspace
-git clone &lt;repository-url&gt; patchwork-os &amp;&amp; cd patchwork-os
+    <pre class="code"># 0. Acquire repository and enter workspace (PowerShell 5.1: run on two lines instead of &&)
+git clone &lt;repository-url&gt; patchwork-os
+cd patchwork-os
 
 # 1. Install non-editably into an external isolated uv venv (pip-less safe; preserves host repo)
 uv venv ~/venvs/pwos --python 3.12                          # Windows: uv venv $env:USERPROFILE\venvs\pwos --python 3.12
@@ -277,7 +278,7 @@ uv pip install --python ~/venvs/pwos/bin/python ".[dev]"    # Windows: $env:USER
 ~/venvs/pwos/bin/pwos resource-mirror --config-json config/resource_mirror.example.json check
 
 # 4. Run zero-network local example pipeline (target workspace must NOT pre-exist; fails closed on collision)
-~/venvs/pwos/bin/python -B examples/local_echo.py --workspace /tmp/pwos-smoke-new</pre>
+~/venvs/pwos/bin/python -B examples/local_echo.py --workspace /tmp/pwos-smoke-new   # Windows: --workspace $env:TEMP\pwos-smoke-new</pre>
   </div>
 </section>
 

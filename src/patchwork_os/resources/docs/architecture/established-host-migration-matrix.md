@@ -11,12 +11,21 @@ Established-System Stress Matrix (`B1`..`B12`)**, verified continuously by
 
 ## 1. Four-Phase Staged Adoption Protocol (Safe Entry for Any Existing System)
 
-| Phase | Objective | Allowed Operations | Hard Invariant / Rollback Trigger |
+Define three distinct paths upfront so commands never confuse the Patchwork-OS checkout with
+your pre-existing target repository:
+
+```bash
+export PWOS_REPO="$HOME/work/patchwork-os"       # cloned Patchwork-OS source
+export TARGET_REPO="/path/to/your-existing-repo" # your pre-existing brownfield repo
+export PWOS_VENV="$HOME/venvs/pwos"              # dedicated sidecar venv (NEVER host .venv)
+```
+
+| Phase | Objective | Allowed Operations (Explicit Paths) | Hard Invariant / Rollback Trigger |
 | :--- | :--- | :--- | :--- |
-| **Phase 0: Read-Only Preimage & Probe** | Inventory existing rules, hooks, skills, venvs, ports, and dirty WIP before writing a single byte. | `git status --porcelain > /tmp/pwos_pre.txt`, `PYTHONPATH=src python3 -B -m patchwork_os doctor`, `zero-hardcoding-lint --set repo_root=<target> all`, `route-inventory`. | Zero mutations to target repository; capture exact preimage hashes for every existing governance file. |
-| **Phase 1: Sidecar Coexistence** | Install Patchwork-OS into an isolated external `uv` sidecar venv outside the target repo's `pyproject.toml`/`.venv` and verify zero conflicts. | `uv venv ~/venvs/pwos --python 3.12 && uv pip install --python ~/venvs/pwos/bin/python ".[dev]"`, `~/venvs/pwos/bin/python -B examples/local_echo.py --workspace /tmp/pwos-smoke-new` (non-editable wheel + fresh nonexistent dir). | Target `pyproject.toml`, `uv.lock`, `.venv/`, `.claude/settings.json`, `AGENTS.md`, `CLAUDE.md`, `MEMORY.md`, and host tests remain 100% byte-identical. |
-| **Phase 2: Selective Subsystem Adoption** | Adopt only the subsystems delivering immediate gap coverage via 3-layer config (`config-json < input-json < --set`) and team overlay JSON. | Bind team-specific ports, hosts, and paths in `--input-json team_overlay.json`; run `pwos learn propose` (read-only proposal) and `pwos isolated-seat seal-kit` / `plan-launch`. | `LOCKED_KEY_OVERRIDE_REFUSED` protects security invariants; `PROJECTION_OVER_BUDGET` (18 KB), `FRONTMATTER_VANISH_HAZARD`, and `INDEX_DIRECT_EDIT_FORBIDDEN` block drift before any write. |
-| **Phase 3: Cross-Family Gate & CAS Landing** | Verify edits via an independent model family (`composer != validator`), land via Compare-And-Swap (`--force-with-lease`), and prove clean rollback on fault. | `verify-result`, `render-residue-probe`, `resource-mirror check`, backup ref + `git push --force-with-lease=refs/heads/main:<old-oid>`. | Any `PARENT_TREE_CONTAMINATED`, `ANSWER_UNEDITED_PREIMAGE`, `KIT_INPUT_MUTATED`, `PROPOSAL_DIGEST_TAMPERED`, or stale CAS OID aborts with zero partial state left behind. |
+| **Phase 0: Read-Only Preimage & Probe** | Inventory existing rules, hooks, skills, venvs, ports, and dirty WIP before writing a single byte. | Inside `$TARGET_REPO`: capture content-hashed preimage `PRE_IMG=$(mktemp -t pwos_pre.XXXXXX); { git status --porcelain; git diff HEAD; sha256sum AGENTS.md CLAUDE.md .env .claude/settings.json 2>/dev/null \|\| true; } \| sha256sum > "$PRE_IMG"`; run `PYTHONPATH="$PWOS_REPO/src" python3 -B -m patchwork_os --root "$TARGET_REPO" doctor` and `zero-hardcoding-lint --config-json "$PWOS_REPO/config/zero_hardcoding_lint.example.json" --set repo_root="$TARGET_REPO" all`. | Zero mutations to `$TARGET_REPO`; detects later edits even to already-dirty or gitignored files (`.env`, `.claude/settings.json`). |
+| **Phase 1: Sidecar Coexistence** | Install Patchwork-OS into the dedicated external `$PWOS_VENV` outside `$TARGET_REPO`'s `pyproject.toml`/`.venv` and verify zero conflicts. | `uv venv "$PWOS_VENV" --python 3.12 && uv pip install --python "$PWOS_VENV/bin/python" "${PWOS_REPO}[dev]"`, then verify with `"$PWOS_VENV/bin/python" -B "$PWOS_REPO/examples/local_echo.py" --workspace "$(mktemp -u /tmp/pwos_smoke.XXXXXX)"` (non-editable wheel + fresh nonexistent dir). | `$TARGET_REPO`'s `pyproject.toml`, `uv.lock`, `.venv/`, `.claude/settings.json`, `AGENTS.md`, `CLAUDE.md`, `MEMORY.md`, and host tests remain 100% byte-identical. |
+| **Phase 2: Selective Subsystem Adoption** | Optionally initialize `$TARGET_REPO/.patchwork/` and adopt only subsystems delivering gap coverage via 3-layer config (`config-json < input-json < --set`). | Optional workspace init: `"$PWOS_VENV/bin/pwos" --root "$TARGET_REPO" init` (creates ONLY `$TARGET_REPO/.patchwork/{config,owner}.json`). Bind team ports/hosts in `--input-json team_overlay.json`; run `pwos learn propose` (read-only) and `pwos isolated-seat seal-kit` / `plan-launch`. | `LOCKED_KEY_OVERRIDE_REFUSED` protects security invariants; `PROJECTION_OVER_BUDGET` (18 KB), `FRONTMATTER_VANISH_HAZARD`, and `INDEX_DIRECT_EDIT_FORBIDDEN` block drift before any write. |
+| **Phase 3: Cross-Family Gate & CAS Landing** | Verify edits via an independent model family (`composer != validator`), land via Compare-And-Swap (`--force-with-lease`) or a protected PR branch, and prove clean rollback on fault. | Record `OLD_OID=$(git -C "$TARGET_REPO" rev-parse HEAD)` and backup ref `git -C "$TARGET_REPO" branch "backup/pre-pwos-${OLD_OID:0:8}" "$OLD_OID"`; run `verify-result`, `render-residue-probe`, `resource-mirror check`; push via `--force-with-lease="refs/heads/main:${OLD_OID}"` (or open a standard PR when branch protection forbids force-with-lease). | Any `PARENT_TREE_CONTAMINATED`, `ANSWER_UNEDITED_PREIMAGE`, `KIT_INPUT_MUTATED`, `PROPOSAL_DIGEST_TAMPERED`, or stale CAS OID aborts with zero partial state left behind. |
 
 ## 2. Twelve-Archetype Established-System Matrix (`B1`..`B12`)
 
@@ -42,9 +51,12 @@ archetypes simultaneously (for example `B2 + B5 + B7 + B9`):
 
 If any check in Phase 0..3 fails or produces an unexpected refusal code:
 
-1. **Before Phase 3 landing**: discard the isolated staging directory or branch and delete only the sidecar venv (`rm -rf ~/venvs/pwos` or `.venv`). Because Phases 0-2 never overwrite host governance files, target preimage hashes remain identical (`git status --porcelain` unchanged).
-2. **After Phase 3 CAS landing**: restore the pre-merge backup ref recorded immediately before push:
-   ```bash
-   git push --force-with-lease="refs/heads/main:${NEW_OID}" origin "refs/backups/pre-pwos-adopt-${OLD_OID:0:8}:refs/heads/main"
-   ```
+1. **Before Phase 3 landing**: discard the isolated staging directory/branch, remove ONLY the dedicated sidecar venv `rm -rf "$PWOS_VENV"` (**NEVER run `rm -rf .venv` inside `$TARGET_REPO`**, which may belong to the host monorepo!), and—only if you ran `pwos --root "$TARGET_REPO" init` in Phase 2—remove `$TARGET_REPO/.patchwork/`. Recompute the Phase 0 content hash and confirm `preimage == postimage`.
+2. **After Phase 3 landing**:
+   - On repositories with **branch protection** (where force-push is forbidden): revert cleanly with a forward revert commit `git -C "$TARGET_REPO" revert --no-edit "${OLD_OID}..${NEW_OID}" && git -C "$TARGET_REPO" push origin main`.
+   - On repositories permitting **CAS ref rollback**: restore the Phase 3 backup branch via expected-old-OID:
+     ```bash
+     NEW_OID=$(git -C "$TARGET_REPO" rev-parse HEAD)
+     git -C "$TARGET_REPO" push --force-with-lease="refs/heads/main:${NEW_OID}" origin "backup/pre-pwos-${OLD_OID:0:8}:refs/heads/main"
+     ```
 3. **Seat cleanup**: confirm `tmux list-sessions -F "#S"` shows zero `seat-*` orphans while all `srv-*`, `arena-*`, and `operator-*` sessions remain untouched.
