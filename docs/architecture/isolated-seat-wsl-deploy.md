@@ -112,9 +112,9 @@ via `kiro-cli chat --list-models --format json`) achieves `full_cross_family` se
 6. **Stage 6 — Non-Intrusive Completion Wait (Single- & Multi-Machine)**:
    - Wait for `seat.meta.json` (written atomically by `run_seat.sh` upon subshell exit):
      - Single-machine WSL2: wait for `/tmp/pwos-seats/w01/s01/seat.meta.json` (or integrate with a decision ledger via `"$PWOS_BIN" wait-decision --config-json config/domain_cmd_store.example.json --store-root <dir> --after-seq auto --timeout 300`).
-     - Multi-machine SSH->WSL (single remote wait channel until `seat.meta.json` lands, then inspect):
+     - Multi-machine SSH->WSL (bounded timeout + tmux liveness check until `seat.meta.json` lands):
        ```bash
-       ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -p 2222 worker-wsl-host          'until [ -f /tmp/pwos-seats/w01/s01/seat.meta.json ]; do sleep 2; done; cat /tmp/pwos-seats/w01/s01/seat.meta.json'
+       ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -p 2222 worker-wsl-host          'SECONDS=0; until [ -f /tmp/pwos-seats/w01/s01/seat.meta.json ] || [ "$SECONDS" -ge 900 ] || ! tmux has-session -t =seat-w01--s01 2>/dev/null; do sleep 2; done; cat /tmp/pwos-seats/w01/s01/seat.meta.json'
        ```
    - On anomaly or quota limit, inspect `tmux capture-pane -p -t =seat-w01--s01:` (locally or over SSH).
 7. **Stage 7 — Contamination, Edit-Proof & Residue Verification**:

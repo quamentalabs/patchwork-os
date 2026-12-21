@@ -235,25 +235,25 @@ details[open] summary{color:var(--ai)}
         <tbody>
           <tr>
             <td><strong>Windows (PowerShell)</strong></td>
-            <td><code>uv venv .venv --python 3.12 &amp;&amp; uv pip install --python .venv/Scripts/python.exe -e ".[dev]"</code></td>
+            <td><code>uv venv $env:USERPROFILE\venvs\pwos --python 3.12</code> then <code>uv pip install --python $env:USERPROFILE\venvs\pwos\Scripts\python.exe ".[dev]"</code></td>
             <td><code>$env:PYTHONPATH="src"; python -X utf8 -B -m patchwork_os doctor</code></td>
             <td><span class="en">Always pass <code>CREATE_NO_WINDOW</code> and <code>shell=False</code>; avoid PS 5.1 <code>&amp;&amp;</code> in one-liners unless PS 7+.</span><span class="ko"><code>CREATE_NO_WINDOW</code> + <code>shell=False</code> 필수; PowerShell 5.1은 <code>&amp;&amp;</code> 대신 <code>;</code> 또는 스크립트 파일 사용.</span></td>
           </tr>
           <tr>
             <td><strong>WSL2 (Ubuntu / Debian)</strong></td>
-            <td><code>uv venv .venv --python 3.12 &amp;&amp; uv pip install --python .venv/bin/python -e ".[dev]"</code></td>
+            <td><code>uv venv ~/venvs/pwos --python 3.12 &amp;&amp; uv pip install --python ~/venvs/pwos/bin/python ".[dev]"</code></td>
             <td><code>PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor</code></td>
-            <td><span class="en">Keep active git checkouts, <code>.venv</code>, &amp; isolated seat kits on native Linux ext4 (<code>~/work</code>, <code>/tmp</code>), never <code>/mnt/c</code> DrvFS.</span><span class="ko">활성 작업트리·<code>.venv</code>·격리 시트 킷은 반드시 네이티브 ext4/<code>/tmp</code> 사용(<code>/mnt/c</code> DrvFS 금지).</span></td>
+            <td><span class="en">Keep active git checkouts, <code>~/venvs/pwos</code>, &amp; isolated seat kits on native Linux ext4 (<code>~/work</code>, <code>/tmp</code>), never <code>/mnt/c</code> DrvFS.</span><span class="ko">활성 작업트리·<code>~/venvs/pwos</code>·격리 시트 킷은 반드시 네이티브 ext4/<code>/tmp</code> 사용(<code>/mnt/c</code> DrvFS 금지).</span></td>
           </tr>
           <tr>
             <td><strong>macOS (Apple Silicon / Intel)</strong></td>
-            <td><code>uv venv .venv --python 3.12 &amp;&amp; uv pip install --python .venv/bin/python -e ".[dev]"</code></td>
+            <td><code>uv venv ~/venvs/pwos --python 3.12 &amp;&amp; uv pip install --python ~/venvs/pwos/bin/python ".[dev]"</code></td>
             <td><code>PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor</code></td>
             <td><span class="en">Prefer Homebrew/official Python 3.12+ via <code>uv</code>; never mutate system macOS Python.</span><span class="ko">macOS 시스템 Python을 건드리지 말고 `uv` 격리 venv 사용.</span></td>
           </tr>
           <tr>
             <td><strong>Linux (Native / Server / Container)</strong></td>
-            <td><code>uv venv .venv --python 3.12 &amp;&amp; uv pip install --python .venv/bin/python -e ".[dev]"</code></td>
+            <td><code>uv venv ~/venvs/pwos --python 3.12 &amp;&amp; uv pip install --python ~/venvs/pwos/bin/python ".[dev]"</code></td>
             <td><code>PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor</code></td>
             <td><span class="en">Works cleanly on pip-less <code>uv</code> venvs and headless SSH sessions (`LC_ALL=C.UTF-8`).</span><span class="ko">pip 없는 `uv` venv 및 헤드리스 SSH 세션(`LC_ALL=C.UTF-8`)에서 완전 동작.</span></td>
           </tr>

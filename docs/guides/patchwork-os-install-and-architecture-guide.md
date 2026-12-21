@@ -49,10 +49,10 @@ cd patchwork-os
 
 | OS / Surface | `uv`-First Isolated Venv Install | Direct Zero-Install Check | Key OS Guardrail |
 | :--- | :--- | :--- | :--- |
-| **Windows (PowerShell)** | `uv venv .venv --python 3.12` then `uv pip install --python .venv/Scripts/python.exe -e ".[dev]"` | `$env:PYTHONPATH="src"; python -X utf8 -B -m patchwork_os doctor` | Always pass `CREATE_NO_WINDOW` and `shell=False`; avoid PS 5.1 `&&` chaining. |
-| **WSL2 (Ubuntu/Debian)** | `uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -e ".[dev]"` | `PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor` | Keep active checkouts, `.venv`, & isolated kits on native Linux ext4/tmp (e.g. `~/work/patchwork-os`), never `/mnt/<drive>` DrvFS. |
-| **macOS** | `uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -e ".[dev]"` | `PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor` | Never mutate system macOS Python; use isolated `uv` venv. |
-| **Linux (Native/SSH)** | `uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python -e ".[dev]"` | `PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor` | Works on pip-less `uv` venvs and headless SSH (`LC_ALL=C.UTF-8`). |
+| **Windows (PowerShell)** | `uv venv $env:USERPROFILE\venvs\pwos --python 3.12` then `uv pip install --python $env:USERPROFILE\venvs\pwos\Scripts\python.exe ".[dev]"` | `$env:PYTHONPATH="src"; python -X utf8 -B -m patchwork_os doctor` | Always pass `CREATE_NO_WINDOW` and `shell=False`; avoid PS 5.1 `&&` chaining. |
+| **WSL2 (Ubuntu/Debian)** | `uv venv ~/venvs/pwos --python 3.12 && uv pip install --python ~/venvs/pwos/bin/python ".[dev]"` | `PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor` | Keep active checkouts, `~/venvs/pwos`, & isolated kits on native Linux ext4/tmp (e.g. `~/work/patchwork-os`), never `/mnt/<drive>` DrvFS. |
+| **macOS** | `uv venv ~/venvs/pwos --python 3.12 && uv pip install --python ~/venvs/pwos/bin/python ".[dev]"` | `PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor` | Never mutate system macOS Python; use isolated `uv` venv. |
+| **Linux (Native/SSH)** | `uv venv ~/venvs/pwos --python 3.12 && uv pip install --python ~/venvs/pwos/bin/python ".[dev]"` | `PYTHONPATH=src python3 -X utf8 -B -m patchwork_os doctor` | Works on pip-less `uv` venvs and headless SSH (`LC_ALL=C.UTF-8`). |
 
 - Built-in top-level `pwos doctor` probes every configured runtime adapter binary; `pwos wait-decision --config-json config/domain_cmd_store.example.json --store-root <dir> --after-seq auto --timeout 300` waits on verified decision ledgers.
 
