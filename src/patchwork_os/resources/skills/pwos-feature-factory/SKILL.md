@@ -28,7 +28,7 @@ This procedure builds a feature or a skeleton CLI the same way every time: one m
 
 ### Stage 1: Probe Existing Coverage, CLI Guard, and Level-Up Triage
 
-Search the code graph (`pwos code-graph search`), run `pwos pattern-extract check-cli-guard` against candidate script paths, and run `pwos learn level-up` (`eliminate`, `automate`, `delegate`, `defer`) before creating anything; upgrade an existing canonical CLI module when it already covers the need.
+Search the code graph (`pwos code-graph search`), resolve any skill aliases (`pwos pattern-extract resolve-aliases`), run `pwos pattern-extract check-cli-guard` against candidate script paths, and run `pwos learn level-up` (`eliminate`, `automate`, `delegate`, `defer`) before creating anything; upgrade an existing canonical CLI module when it already covers the need.
 
 ### Stage 2: Write the RED Baseline
 
@@ -40,7 +40,7 @@ Create the module with the shared layer arguments, the example config with locke
 
 ### Stage 4: GREEN, Determinism, Lint, and Closed-Loop Pattern Feedforward
 
-Make the test pass, run the CLI three times on the same input and compare output digests, run `pwos zero-hardcoding-lint` with the module listed in `cli_scope`, and run `pwos pattern-extract extract` (`pwos learn propose` / `level-up` feedforward) to persist incremental drift signals without hardcoded thresholds.
+Make the test pass, run the CLI three times on the same input and compare output digests, run `pwos zero-hardcoding-lint` with the module listed in `cli_scope`, and run `pwos pattern-extract extract-repo-maps` + `pwos pattern-extract synthesize-upgrades` (`pwos learn propose` / `level-up` feedforward) to persist incremental multi-map drift signals and 4-disposition synergy upgrades without hardcoded thresholds.
 
 ### Stage 5: Register and Review
 

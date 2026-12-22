@@ -30,7 +30,7 @@ gates across all configured runtimes (`cc`, `kiro`, `codex`, `agy`, `muse`) with
 
 ### Stage 1: Inspect Locked Learning Contract and Feedforward Patterns
 
-Run `python -m patchwork_os learn --config-json config/learn_engine.example.json contract` to confirm locked budgets, runtimes, `pattern_extract_loop`, and `level_up_contract`. Supply `pattern_extract_input` (`samples` or `map_nodes`) so `pwos learn` automatically invokes `pwos pattern-extract` (`extract_patterns`) and binds closed-loop feedforward attention features and archetypes to the receipt.
+Run `python -m patchwork_os learn --config-json config/learn_engine.example.json contract` to confirm locked budgets, runtimes, `pattern_extract_loop`, and `level_up_contract`. Supply `pattern_extract_input` (`samples` or `map_nodes`, or harvest repository maps via `pwos pattern-extract extract-repo-maps` and `synthesize-upgrades`) so `pwos learn` automatically invokes `pwos pattern-extract` (`extract_patterns`) and binds closed-loop feedforward attention features, archetypes, and 4-disposition synergy candidates to the receipt.
 
 ### Stage 2: Level-Up Triage and Candidate Classification
 
