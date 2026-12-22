@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-pattern-extract-config",
+  "authority": "read_only_pattern_and_continuity_contract",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "authority",
+    "security_locked_keys",
+    "read_only_sources",
+    "scratch_only_guard"
+  ],
+  "read_only_sources": true,
+  "scratch_only_guard": true,
+  "runtimes": [
+    "claude",
+    "codex",
+    "agy",
+    "kiro",
+    "muse"
+  ],
+  "continuity_contract": {
+    "frontier_max_age_seconds": 86400,
+    "default_budget_chars": 300,
+    "compact_epoch_budget_chars": 1050,
+    "require_epoch_latch": true,
+    "recent_commits_limit": 5
+  },
+  "canonical_cli_catalog": [
+    {
+      "id": "pwos-code-graph",
+      "domain": "code-graph",
+      "entrypoint": "pwos code-graph --config-json config/code_graph.example.json build",
+      "reinvention_tokens": ["sqlite3", "ast.parse", "code_graph"],
+      "required_co_tokens": ["symbols", "edges"]
+    },
+    {
+      "id": "pwos-machine-sync",
+      "domain": "multi-host-sync",
+      "entrypoint": "pwos machine-sync --config-json config/machine_sync.example.json resolve-plan",
+      "reinvention_tokens": ["sync-hooks", "host-rules"],
+      "required_co_tokens": ["parity", "drift"]
+    },
+    {
+      "id": "pwos-learn",
+      "domain": "learning-persistence",
+      "entrypoint": "pwos learn --config-json config/learn_engine.example.json propose",
+      "reinvention_tokens": ["learn_proposal.md", "MEMORY.md"],
+      "required_co_tokens": ["proposal_sha256", "propose"]
+    },
+    {
+      "id": "pwos-pattern-extract",
+      "domain": "closed-loop-pattern-extraction",
+      "entrypoint": "pwos pattern-extract --config-json config/pattern_extract.example.json extract",
+      "reinvention_tokens": ["pattern_extract.sqlite3", "frozen_centroids"],
+      "required_co_tokens": ["kmeans", "archetypes"]
+    }
+  ],
+  "signal_patterns": {
+    "hook_refusal": ["_REFUSED", "permissionDecision.*deny", "hook blocked"],
+    "not_run_unblocked": ["not_run", "not-run"],
+    "compaction_amnesia": ["CONTEXT_SUMMARY", "compact_boundary", "CompactContinuity=stale"],
+    "duplicate_cli": ["CANONICAL_CLI_REINVENTION_REFUSED", "duplicate_cli"],
+    "stale_or_drift": ["STALE_INDEX", "drift_reasons", "stale_receipt"],
+    "lazy_or_defer": ["blocked_by:\\s*(?:none|tbd|later)", "deferred_without_reason"],
+    "verification_fail": ["AssertionError", "Traceback \\(most recent call last\\)", "FAILED"],
+    "recovery_pass": ["passed in ", "verified", "all_owned_parity"]
+  },
+  "map_feature_names": [
+    "in_degree_log",
+    "out_degree_log",
+    "centrality_ratio",
+    "ambiguity_or_risk",
+    "orphan_flag",
+    "staleness_norm",
+    "cross_map_links",
+    "health_signal"
+  ],
+  "extractor": {
+    "db_path": ".patchwork/pattern_extract.sqlite3",
+    "n_archetypes": 4,
+    "val_fraction": 0.2,
+    "seed": 20261222,
+    "min_train_rows": 6,
+    "use_pytorch_if_available": true
+  }
+}

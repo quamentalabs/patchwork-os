@@ -24,6 +24,7 @@ DELEGATED_COMMANDS = {
     'cmd': 'pwos_cmd',
     'isolated-seat': 'isolated_seat',
     'learn': 'learn_engine',
+    'pattern-extract': 'pattern_extract',
 }
 
 

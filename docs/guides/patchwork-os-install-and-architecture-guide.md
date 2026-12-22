@@ -1,6 +1,6 @@
 # Patchwork-OS Universal Install & Architecture Guide (Mirror-Parity Markdown)
 
-> **Dual-Format Mirror Parity**: This Markdown document mirrors the standalone interactive HTML artifact `docs/guides/patchwork-os-install-and-architecture-guide.html` (which defaults to **English (`en`)** with an instant `<ENG / KOR>` toggle button). Both formats carry identical OS installation commands, 12 CLI subsystems, 7-stage assimilation stages, WSL isolated-seat rules, quantitative tables, and the 26-category visualization taxonomy.
+> **Dual-Format Mirror Parity**: This Markdown document mirrors the standalone interactive HTML artifact `docs/guides/patchwork-os-install-and-architecture-guide.html` (which defaults to **English (`en`)** with an instant `<ENG / KOR>` toggle button). Both formats carry identical OS installation commands, 13 CLI subsystems (including 5-runtime continuity, CLI anti-reinvention guard, and incremental multi-map pattern extraction), 7-stage assimilation stages, WSL isolated-seat rules, quantitative tables, and the 26-category visualization taxonomy.
 
 > **이중 형식 미러 패리티 (한국어 요약)**: 이 문서는 영어 기본값과 `<ENG / KOR>` 즉시 전환 버튼을 제공하는 standalone HTML 아티팩트(`docs/guides/patchwork-os-install-and-architecture-guide.html`)의 1:1 미러 패리티 Markdown 버전입니다.
 
@@ -14,15 +14,16 @@
 | W2 | `uv`-First Cold Install + 7-Stage Non-Destructive Assimilation | Clean Venv + Stress Suite | Complete |
 | W3 | `pwos isolated-seat` (Single/Multi-Machine WSL) + `pwos learn` | Isolation + Approval Negative Controls | Complete |
 | W4 | 26-Category Viz Taxonomy + Bilingual (`ENG`/`KOR`) Dual Guide | HTML <-> MD Parity + Clean-Room Scan | Complete |
+| W5 | `pwos pattern-extract`: 5-Runtime Continuity + CLI Guard + Frozen-Centroid Multi-Map Extractor | Continuity + Guard + Incremental DB Tests | Complete |
 
 ### Subsystem Composition (HTML Donut Mirror — 100.0%)
 
 | Role Group | Count | Share | Modules |
 | :--- | ---: | ---: | :--- |
-| Governance & Parity | 4 | 33.3% | `zero-hardcoding-lint`, `resource-mirror`, `machine-sync`, `learn` |
-| Runtime & Dispatch | 3 | 25.0% | `cockpit-v2`, `cmd`, `isolated-seat` |
-| Decision & Evolution | 3 | 25.0% | `decision-cmd`, `tranche-binpack`, `calibrator` |
-| Graph & Closure | 2 | 16.7% | `code-graph`, `self-evolution` |
+| Governance & Parity | 4 | 30.8% | `zero-hardcoding-lint`, `resource-mirror`, `machine-sync`, `learn` |
+| Runtime & Dispatch | 3 | 23.1% | `cockpit-v2`, `cmd`, `isolated-seat` |
+| Decision & Evolution | 3 | 23.1% | `decision-cmd`, `tranche-binpack`, `calibrator` |
+| Graph & Patterns | 3 | 23.1% | `code-graph`, `self-evolution`, `pattern-extract` |
 
 ### 6-Axis Quality Profile (HTML Radar Mirror)
 
@@ -91,14 +92,14 @@ cd patchwork-os
 - *(한국어)* 단일 머신(로컬 WSL2)과 다중 머신(SSH->원격 WSL/Linux) 모두 네이티브 ext4/tmp `0700` 봉인 킷, 환경변수 정화(`env -u`), `cc`+멀티패밀리 `kiro` 역량 분리 라우팅, 사전 해시 편집 증명 및 고아 세션 0건(`orphan_count == 0`)을 강제합니다.
 - Full procedure, rules (`R1..R10`), and 4 patterns + 14 antipatterns: `docs/architecture/isolated-seat-wsl-deploy.md`.
 
-## 6. Twelve Pure-Stdlib CLI Subsystems (12개 순수 표준라이브러리 CLI 서브시스템)
+## 6. Thirteen Pure-Stdlib CLI Subsystems (13개 순수 표준라이브러리 CLI 서브시스템)
 
 | Command | Module | Config | Purpose (ENG) | 역할 (KOR) |
 | :--- | :--- | :--- | :--- | :--- |
-| `pwos cockpit-v2` | `cockpit_v2_runtime.py` | `config/cockpit_v2_runtime.example.json` | Dry-run plan and contract for loopback control-plane orchestration. | 루프백 컨트롤 플레인 오케스트레이션 드라이런 계획 및 계약. |
+| `pwos cockpit-v2` | `cockpit_v2_runtime.py` | `config/cockpit_v2.example.json` | Dry-run plan and contract for loopback control-plane orchestration. | 루프백 컨트롤 플레인 오케스트레이션 드라이런 계획 및 계약. |
 | `pwos decision-cmd` | `decision_cmd_engine.py` | `config/decision_cmd.example.json` | Plan-only multi-axis strategy scoring and selector payload engine. | 플랜 전용 다축 전략 채점 및 선택기 페이로드 엔진. |
-| `pwos tranche-binpack` | `tranche_binpack.py` | `config/tranche_binpack.example.json` | Exact penny-preserving integer-cent tranche allocation planner. | 1센트 오차 없는 정수 센트 분할 트랜치 배분 플래너. |
-| `pwos calibrator` | `self_evolution_calibrator.py` | `config/self_evolution_calibrator.example.json` | Bounded parameter calibration with clamping and rollback receipts. | 상하한 클램핑 및 롤백 영수증 기반 파라미터 자가 보정기. |
+| `pwos tranche-binpack` | `tranche_binpack.py` | `config/decision_cmd.example.json` | Exact penny-preserving integer-cent tranche allocation planner. | 1센트 오차 없는 정수 센트 분할 트랜치 배분 플래너. |
+| `pwos calibrator` | `self_evolution_calibrator.py` | `config/decision_cmd.example.json` | Bounded parameter calibration with clamping and rollback receipts. | 상하한 클램핑 및 롤백 영수증 기반 파라미터 자가 보정기. |
 | `pwos machine-sync` | `machine_sync.py` | `config/machine_sync.example.json` | Multi-host canonical mirror-parity planner and drift classifier. | 멀티호스트 카노니컬 미러 패리티 계획 및 드리프트 분류기. |
 | `pwos code-graph` | `code_graph.py` | `config/code_graph.example.json` | SQLite AST symbol and edge indexer for deterministic code context. | 결정론적 코드 컨텍스트용 SQLite AST 심볼·엣지 인덱서. |
 | `pwos self-evolution` | `self_evolution_loop.py` | `config/self_evolution_loop.example.json` | Append-only closed-loop feedback and graduation ledger. | 추가 전용 폐루프 피드백 및 승격 원장. |
@@ -107,6 +108,7 @@ cd patchwork-os
 | `pwos cmd` | `pwos_cmd.py` | `config/pwos_cmd.example.json` | Local knowledge-map, xterm bridge, and doctor console skeleton. | 로컬 지식맵·xterm 브리지·doctor 콘솔 스켈레톤. |
 | `pwos isolated-seat` | `isolated_seat.py` | `config/isolated_seat.example.json` | Single- and multi-machine WSL zero-context sealed-kit seat planner and verifier. | 단일/다중 머신 WSL 무맥락 봉인 킷 시트 배포 계획·검증기. |
 | `pwos learn` | `learn_engine.py` | `config/learn_engine.example.json` | Cross-runtime mirror-parity learning classifier, budget checker, and approval gate. | 크로스-런타임 미러 패리티 학습 분류·예산 검증·승인 게이트. |
+| `pwos pattern-extract` | `pattern_extract.py` | `config/pattern_extract.example.json` | 5-runtime compact-epoch continuity, CLI anti-reinvention guard, and DB-incremental frozen-centroid pattern & multi-map overlay extractor. | 5-런타임 압축 연속성·CLI 재발명 가드·증분 SQLite 동결 K-means 패턴 및 멀티맵 오버레이 추출기. |
 
 ## 7. Complete 7 Families x 26 Visualization Categories (26개 전체 시각화 카테고리)
 

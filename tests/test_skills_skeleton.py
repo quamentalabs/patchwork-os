@@ -25,8 +25,8 @@ def test_all_generalized_skill_skeletons_present_and_valid() -> None:
     assert report["missing_optional_skills"] == []
     assert report["invalid_skills"] == []
     assert len(REQUIRED_CORE_SKILLS) == 40
-    assert len(OPTIONAL_SKILLS) == 16
-    assert report["skill_count"] == len(registered) == 56
+    assert len(OPTIONAL_SKILLS) == 17
+    assert report["skill_count"] == len(registered) == 57
     assert not (set(OPTIONAL_SKILLS) & set(REQUIRED_CORE_SKILLS))
 
     for skill_name in registered:

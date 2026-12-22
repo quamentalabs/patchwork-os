@@ -111,7 +111,7 @@ ITAR status, company authorization, upstream license clearance, complete isolati
 
 ## Bounded ambition brief (optional, explicit invocation)
 
-The [skill catalog](skills/INDEX.md) ships **40 core** skeleton procedures plus **16 optional** explicit-invocation procedures.
+The [skill catalog](skills/INDEX.md) ships **40 core** skeleton procedures plus **17 optional** explicit-invocation procedures.
 
 `pwos ambition` turns a task file you wrote into one reviewable JSON brief. It is opt-in: no other command invokes it, and it adds no hook, background process or permission. It reads only the files the task declares, prints one line of JSON to stdout and exits. It creates no workspace and does not construct or launch any runtime backend.
 
@@ -179,7 +179,7 @@ The project is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE)), wit
 
 ## Skeleton Subsystems (`config-json < input-json < --set`)
 
-Twelve pure-stdlib subsystems share one configuration contract
+Thirteen pure-stdlib subsystems share one configuration contract
 (`patchwork_os.config_loader.resolve_locked_config`): an example config under
 `config/`, an optional input-json overlay, and repeatable `--set dotted.key=value`
 overrides. Every one of them requires `--config-json`, refuses an unknown top-level
@@ -204,6 +204,7 @@ side effects default to dry-run, and exit codes are 0 (ok), 1 (findings or drift
 | `pwos cmd` | `pwos_cmd.py` | `config/pwos_cmd.example.json` | `tests/test_pwos_cmd_server.py` | Loopback knowledge map, live object lineage and read-only echo panes |
 | `pwos isolated-seat` | `isolated_seat.py` | `config/isolated_seat.example.json` | `tests/test_isolated_seat.py` | Single- and multi-machine WSL zero-context sealed-kit seat deploy planner, sanitized env, preimage edit verifier, and orphan-zero closeout |
 | `pwos learn` | `learn_engine.py` | `config/learn_engine.example.json` | `tests/test_learn_engine.py` | All-aspect-agnostic cross-runtime mirror-parity learning classifier, byte-budget gate, and approval-receipt verifier |
+| `pwos pattern-extract` | `pattern_extract.py` | `config/pattern_extract.example.json` | `tests/test_pattern_extract.py` | All-aspect-agnostic 5-runtime compact-epoch continuity, canonical CLI anti-reinvention guard, and DB-incremental frozen-centroid pattern & multi-map overlay extractor |
 
 ### Local command console
 

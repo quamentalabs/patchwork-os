@@ -7,7 +7,7 @@ license: Apache-2.0
 
 # Patchwork-OS Canonical Skill Skeleton Procedures (skills/pwos-*)
 
-This catalog contains 40 core procedures and 16 optional procedures.
+This catalog contains 40 core procedures and 17 optional procedures.
 The optional procedures run only on explicit invocation. Use
 [pwos-setup](pwos-setup/SKILL.md) to configure the default `pwos-*`
 namespace, choose a custom prefix or use unprefixed names.
@@ -71,6 +71,7 @@ The table lists each canonical name, short alias and source file.
 | pwos-class-flow | class-flow | optional | development | [pwos-class-flow/SKILL.md](pwos-class-flow/SKILL.md) |
 | pwos-isolated-seat-deploy | isolated-seat-deploy | tier-3-high-order-lifecycle | cross-runtime-verification | [pwos-isolated-seat-deploy/SKILL.md](pwos-isolated-seat-deploy/SKILL.md) |
 | pwos-learn | learn | tier-2-methodology-shim | learning-and-retirement | [pwos-learn/SKILL.md](pwos-learn/SKILL.md) |
+| pwos-pattern-extract | pattern-extract | tier-2-methodology-shim | learning-and-retirement | [pwos-pattern-extract/SKILL.md](pwos-pattern-extract/SKILL.md) |
 
 ## Portable Infrastructure Profile
 

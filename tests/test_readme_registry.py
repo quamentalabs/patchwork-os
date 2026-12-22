@@ -15,7 +15,7 @@ from patchwork_os import cli
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 README = REPO_ROOT / "README.md"
-NUMBER_WORDS = {8: "Eight", 9: "Nine", 10: "Ten", 11: "Eleven", 12: "Twelve"}
+NUMBER_WORDS = {8: "Eight", 9: "Nine", 10: "Ten", 11: "Eleven", 12: "Twelve", 13: "Thirteen"}
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -62,6 +62,7 @@ def _contract_cases(tmp_path: Path) -> list[tuple[str, list[str], list[str]]]:
         "cmd": ([], ["doctor"]),
         "isolated-seat": ([], ["contract"]),
         "learn": ([], ["contract"]),
+        "pattern-extract": ([], ["contract"]),
     }
     assert set(sets) == set(cli.DELEGATED_COMMANDS)
     return [(name, ["--config-json", str(REPO_ROOT / rows[name])] + [a for s in sets[name][0] for a in ("--set", s)],
