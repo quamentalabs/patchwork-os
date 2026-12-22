@@ -124,6 +124,43 @@ def test_cli_contract_and_locked_key_refusal(capsys) -> None:
     assert cli.main(["pattern-extract", "--config-json", str(CFG), "contract"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] is True and out["canonical_cli_count"] >= 4
+    assert out["repo_map_source_count"] >= 5 and out["skill_alias_count"] >= 4
     assert cli.main(["pattern-extract", "--config-json", str(CFG), "--set", "read_only_sources=false", "contract"]) == 2
     err = json.loads(capsys.readouterr().err)
     assert err["code"] == "LOCKED_KEY_OVERRIDE_REFUSED"
+
+
+def test_resolve_skill_aliases_recovers_mid_prompt_and_aliased_tokens(tmp_path: Path, capsys) -> None:
+    inp = tmp_path / "prompt.json"
+    inp.write_text(json.dumps({
+        "prompt_text": "Investigate issue via /pwos-pattern-extraction and then run $pwos-feature /pwos-learn"
+    }), encoding="utf-8")
+    assert cli.main(["pattern-extract", "--config-json", str(CFG), "--input-json", str(inp), "resolve-aliases"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True
+    assert "pwos-pattern-extract" in out["canonical_skills"]
+    assert "pwos-feature-factory" in out["canonical_skills"]
+    assert "pwos-learn" in out["canonical_skills"]
+    assert out["aliased_count"] == 2
+    assert out["mid_prompt_recovered"] >= 2
+
+
+def test_collect_repo_maps_and_synthesize_upgrades_closed_loop(tmp_path: Path, capsys) -> None:
+    db = tmp_path / "repo_maps.sqlite3"
+    inp = tmp_path / "repo.json"
+    inp.write_text(json.dumps({"repo_root": REPO_ROOT.as_posix()}), encoding="utf-8")
+    assert cli.main([
+        "pattern-extract",
+        "--config-json", str(CFG),
+        "--input-json", str(inp),
+        "--set", f"extractor.db_path={db.as_posix()}",
+        "synthesize-upgrades",
+    ]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True
+    assert out["domain"] == "multi_map"
+    assert len(out["candidates"]) >= 1
+    for cand in out["candidates"]:
+        assert cand["disposition"] in ("eliminate", "automate", "delegate", "defer")
+        assert cand["synergistic_assimilation"]
+        assert cand["counterpart_limit_coverage"]

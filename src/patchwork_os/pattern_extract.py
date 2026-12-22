@@ -68,7 +68,7 @@ def load_config(
         input_json,
         set_pairs,
         expected_kind="pwos-pattern-extract-config",
-        allow_new_top_keys=("session_state", "tool_event", "samples", "map_nodes"),
+        allow_new_top_keys=("session_state", "tool_event", "samples", "map_nodes", "prompt_text", "repo_root"),
     )
 
 
@@ -351,14 +351,154 @@ def extract_patterns(cfg: Mapping[str, Any]) -> dict[str, Any]:
         con.close()
 
 
+SLASH_SKILL_TOKEN_RE = re.compile(r"(?:^|[\s(\[{,:;])([/$])([a-z][a-z0-9_-]{1,63})", re.IGNORECASE)
+
+
+def resolve_skill_aliases(cfg: Mapping[str, Any], prompt_text: str | None = None) -> dict[str, Any]:
+    """Resolve leading, mid-prompt, and aliased /skill or $skill tokens from config without hardcoding."""
+    raw = str(prompt_text if prompt_text is not None else (cfg.get("prompt_text") or ""))
+    alias_map = {
+        str(k).strip().lower(): str(v).strip().lower()
+        for k, v in (cfg.get("skill_aliases") or {}).items()
+        if str(k).strip() and str(v).strip()
+    }
+    resolutions: list[dict[str, Any]] = []
+    canonical_seen: list[str] = []
+    leading_broken = False
+    cursor = 0
+    for m in SLASH_SKILL_TOKEN_RE.finditer(raw):
+        prefix = raw[cursor : m.start(1)].strip()
+        if prefix:
+            leading_broken = True
+        sigil = m.group(1)
+        token = m.group(2).lower()
+        canonical = alias_map.get(token, token)
+        is_alias = canonical != token
+        if is_alias or leading_broken:
+            resolutions.append({
+                "sigil": sigil,
+                "raw_token": token,
+                "canonical_skill": canonical,
+                "aliased": is_alias,
+                "mid_prompt": leading_broken,
+            })
+        if canonical not in canonical_seen:
+            canonical_seen.append(canonical)
+        cursor = m.end(2)
+    return {
+        "ok": True,
+        "canonical_skills": canonical_seen,
+        "alias_resolutions": resolutions,
+        "mid_prompt_recovered": sum(1 for r in resolutions if r["mid_prompt"]),
+        "aliased_count": sum(1 for r in resolutions if r["aliased"]),
+    }
+
+
+def collect_repo_maps(cfg: Mapping[str, Any], repo_root: str | Path | None = None) -> list[dict[str, Any]]:
+    """Collect multi-map feature nodes across repository artifacts using config-driven glob specs."""
+    root = Path(str(repo_root if repo_root is not None else (cfg.get("repo_root") or "."))).resolve()
+    specs = list(cfg.get("repo_map_sources") or ())
+    if not specs:
+        raise PatternExtractRefusal("REPO_MAP_SOURCES_EMPTY", "repo_map_sources must be non-empty")
+    nodes: list[dict[str, Any]] = []
+    now_ts = datetime.now(timezone.utc).timestamp()
+    for spec in specs:
+        mname = str(spec["map_name"]).strip()
+        pattern = str(spec["glob"]).strip()
+        max_files = max(1, int(spec.get("max_files", 64)))
+        matched = sorted(p for p in root.glob(pattern) if p.is_file())[:max_files]
+        for fpath in matched:
+            rel = fpath.relative_to(root).as_posix()
+            st = fpath.stat()
+            txt = fpath.read_text(encoding="utf-8", errors="ignore")
+            lines = txt.splitlines()
+            imports_or_links = sum(
+                1 for ln in lines if ("import " in ln or "from " in ln or "](" in ln or "config/" in ln)
+            )
+            todo_or_risk = sum(
+                1 for ln in lines if any(tok in ln.lower() for tok in ("todo", "fixme", "hack", "deprecated"))
+            )
+            age_days = max(0.0, (now_ts - st.st_mtime) / 86400.0)
+            out_log = round(math.log1p(imports_or_links), 5)
+            in_log = round(math.log1p(max(1, len(lines) // 25)), 5)
+            risk = round(min(1.0, todo_or_risk * 0.2), 5)
+            orphan = 1.0 if imports_or_links == 0 else 0.0
+            stale = round(min(1.0, age_days / 30.0), 5)
+            health = round(max(0.0, min(1.0, 1.0 - 0.4 * risk - 0.3 * orphan - 0.2 * stale)), 5)
+            priority = round(max(0.05, min(0.99, 0.35 * risk + 0.25 * orphan + 0.25 * (1.0 - health) + 0.15 * stale)), 5)
+            obs = datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            nodes.append({
+                "map_name": mname,
+                "node_id": fpath.stem,
+                "rel_path": rel,
+                "observed_utc": obs,
+                "priority_score": priority,
+                "features": {
+                    "in_degree_log": in_log,
+                    "out_degree_log": out_log,
+                    "centrality_ratio": round(out_log / max(0.5, in_log + out_log), 5),
+                    "ambiguity_or_risk": risk,
+                    "orphan_flag": orphan,
+                    "staleness_norm": stale,
+                    "cross_map_links": round(min(1.0, imports_or_links / 10.0), 5),
+                    "health_signal": health,
+                },
+            })
+    return nodes
+
+
+def synthesize_upgrades(extract_result: Mapping[str, Any], cfg: Mapping[str, Any]) -> dict[str, Any]:
+    """Synthesize 4-disposition (eliminate/automate/delegate/defer) + synergy/limit-coverage candidates."""
+    dispositions = [str(d) for d in (cfg.get("upgrade_dispositions") or ("eliminate", "automate", "delegate", "defer"))]
+    archetypes = list(extract_result.get("archetypes") or ())
+    bridges = list(extract_result.get("cross_map_bridges") or ())
+    candidates: list[dict[str, Any]] = []
+    for idx, arch in enumerate(archetypes):
+        dom = str(arch.get("dominant_feature", ""))
+        score = float(arch.get("mean_score", 0.0))
+        if dom in ("orphan_flag", "staleness_norm") and "eliminate" in dispositions:
+            disp = "eliminate"
+            synergy = "Prune or merge stale/orphan nodes before adding new controls."
+            limit_cov = "Verify incoming references across cross-map bridges before deletion."
+        elif dom in ("ambiguity_or_risk", "out_degree_log") and "automate" in dispositions:
+            disp = "automate"
+            synergy = "Promote recurring ambiguity/risk hotspots into deterministic config-driven gates."
+            limit_cov = "Bound gate execution budget and preserve fail-closed locked keys."
+        elif score >= 0.45 and "delegate" in dispositions:
+            disp = "delegate"
+            synergy = "Route multi-map structural refactors to isolated cross-family verification seats."
+            limit_cov = "Enforce composer != validator independence with immutable receipts."
+        else:
+            disp = dispositions[-1]
+            synergy = "Retain healthy low-risk surfaces in incremental feedforward monitoring."
+            limit_cov = "Re-evaluate only upon observed drift or regression delta."
+        candidates.append({
+            "rank": idx + 1,
+            "archetype_id": arch.get("archetype_id"),
+            "disposition": disp,
+            "dominant_feature": dom,
+            "mean_score": score,
+            "member_count": arch.get("member_count", 0),
+            "synergistic_assimilation": synergy,
+            "counterpart_limit_coverage": limit_cov,
+        })
+    return {
+        "ok": True,
+        "domain": extract_result.get("domain"),
+        "cross_map_bridge_count": len(bridges),
+        "dispositions_supported": dispositions,
+        "candidates": candidates,
+    }
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="pwos pattern-extract",
-        description="5-runtime continuity, CLI anti-reinvention guard, and incremental pattern/map extractor.",
+        description="5-runtime continuity, CLI anti-reinvention guard, alias resolver, and incremental pattern/map extractor.",
     )
     add_three_layer_cli_arguments(parser)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("contract", "check-continuity", "check-cli-guard", "extract"):
+    for name in ("contract", "check-continuity", "check-cli-guard", "extract", "extract-repo-maps", "resolve-aliases", "synthesize-upgrades"):
         sub.add_parser(name)
     args = parser.parse_args(argv)
     try:
@@ -371,12 +511,26 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "runtimes": list(cfg["runtimes"]),
                 "canonical_cli_count": len(cfg.get("canonical_cli_catalog") or ()),
                 "map_feature_count": len(cfg.get("map_feature_names") or ()),
+                "repo_map_source_count": len(cfg.get("repo_map_sources") or ()),
+                "skill_alias_count": len(cfg.get("skill_aliases") or {}),
                 "n_archetypes": int(cfg["extractor"]["n_archetypes"]),
             }
         elif args.cmd == "check-continuity":
             out = evaluate_continuity(cfg)
         elif args.cmd == "check-cli-guard":
             out = evaluate_cli_guard(cfg)
+        elif args.cmd == "resolve-aliases":
+            out = resolve_skill_aliases(cfg)
+        elif args.cmd == "extract-repo-maps":
+            merged = dict(cfg)
+            merged["map_nodes"] = collect_repo_maps(cfg)
+            out = extract_patterns(merged)
+        elif args.cmd == "synthesize-upgrades":
+            merged = dict(cfg)
+            if not merged.get("map_nodes") and not merged.get("samples"):
+                merged["map_nodes"] = collect_repo_maps(cfg)
+            ext = extract_patterns(merged)
+            out = synthesize_upgrades(ext, cfg)
         else:
             out = extract_patterns(cfg)
     except (ConfigRefusal, PatternExtractRefusal) as exc:

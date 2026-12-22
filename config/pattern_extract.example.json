@@ -76,6 +76,25 @@
     "cross_map_links",
     "health_signal"
   ],
+  "skill_aliases": {
+    "pwos-pattern-extraction": "pwos-pattern-extract",
+    "pwos-extract-pattern": "pwos-pattern-extract",
+    "pwos-machine-synchronization": "pwos-machine-sync",
+    "pwos-feature": "pwos-feature-factory"
+  },
+  "repo_map_sources": [
+    {"map_name": "code_graph", "glob": "src/**/*.py", "max_files": 64},
+    {"map_name": "skills_map", "glob": "skills/**/SKILL.md", "max_files": 64},
+    {"map_name": "config_map", "glob": "config/**/*.json", "max_files": 64},
+    {"map_name": "docs_guides_map", "glob": "docs/**/*.md", "max_files": 64},
+    {"map_name": "tests_map", "glob": "tests/**/*.py", "max_files": 64}
+  ],
+  "upgrade_dispositions": [
+    "eliminate",
+    "automate",
+    "delegate",
+    "defer"
+  ],
   "extractor": {
     "db_path": ".patchwork/pattern_extract.sqlite3",
     "n_archetypes": 4,

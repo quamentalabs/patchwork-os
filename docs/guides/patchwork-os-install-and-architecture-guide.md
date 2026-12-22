@@ -108,7 +108,7 @@ cd patchwork-os
 | `pwos cmd` | `pwos_cmd.py` | `config/pwos_cmd.example.json` | Local knowledge-map, xterm bridge, and doctor console skeleton. | 로컬 지식맵·xterm 브리지·doctor 콘솔 스켈레톤. |
 | `pwos isolated-seat` | `isolated_seat.py` | `config/isolated_seat.example.json` | Single- and multi-machine WSL zero-context sealed-kit seat planner and verifier. | 단일/다중 머신 WSL 무맥락 봉인 킷 시트 배포 계획·검증기. |
 | `pwos learn` | `learn_engine.py` | `config/learn_engine.example.json` | Cross-runtime mirror-parity learning classifier, budget checker, and approval gate. | 크로스-런타임 미러 패리티 학습 분류·예산 검증·승인 게이트. |
-| `pwos pattern-extract` | `pattern_extract.py` | `config/pattern_extract.example.json` | 5-runtime compact-epoch continuity, CLI anti-reinvention guard, and DB-incremental frozen-centroid pattern & multi-map overlay extractor. | 5-런타임 압축 연속성·CLI 재발명 가드·증분 SQLite 동결 K-means 패턴 및 멀티맵 오버레이 추출기. |
+| `pwos pattern-extract` | `pattern_extract.py` | `config/pattern_extract.example.json` | 5-runtime compact-epoch continuity, CLI anti-reinvention guard, full-prompt skill-alias resolver (`resolve-aliases`), DB-incremental frozen-centroid multi-map extractor (`extract-repo-maps`), and 4-disposition synergy upgrade synthesizer (`synthesize-upgrades`). | 5-런타임 압축 연속성·CLI 재발명 가드·전체 프롬프트 스킬 별칭 해석기(`resolve-aliases`)·증분 SQLite 동결 K-means 멀티맵 추출기(`extract-repo-maps`)·4-처분 시너지 업그레이드 합성기(`synthesize-upgrades`). |
 
 ## 7. Complete 7 Families x 26 Visualization Categories (26개 전체 시각화 카테고리)
 
