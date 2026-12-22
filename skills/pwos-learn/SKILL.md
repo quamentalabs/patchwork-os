@@ -28,13 +28,13 @@ gates across all configured runtimes (`cc`, `kiro`, `codex`, `agy`, `muse`) with
 
 ## Skeleton Procedure (Ordered Stages)
 
-### Stage 1: Inspect Locked Learning Contract
+### Stage 1: Inspect Locked Learning Contract and Feedforward Patterns
 
-Run `python -m patchwork_os learn --config-json config/learn_engine.example.json contract` to confirm locked budgets, runtimes, and classification destinations.
+Run `python -m patchwork_os learn --config-json config/learn_engine.example.json contract` to confirm locked budgets, runtimes, `pattern_extract_loop`, and `level_up_contract`. Supply `pattern_extract_input` (`samples` or `map_nodes`) so `pwos learn` automatically invokes `pwos pattern-extract` (`extract_patterns`) and binds closed-loop feedforward attention features and archetypes to the receipt.
 
-### Stage 2: Classify and Budget-Check Candidates
+### Stage 2: Level-Up Triage and Candidate Classification
 
-Supply structured learning candidates with `evidence_ids` via `--input-json` and execute `propose` to validate destination classes (`rule`, `skill`, `pattern_doc`, `config_gate`), byte budgets, and frontmatter portability.
+Run `python -m patchwork_os learn --config-json config/learn_engine.example.json --input-json <triage.json> level-up` to classify improvement work into `eliminate`, `automate`, `delegate`, or `defer` under the `max_candidates` cap (`3`). Then run `propose` with `evidence_ids` to validate destination classes (`rule`, `skill`, `pattern_doc`, `config_gate`), byte budgets, and frontmatter portability.
 
 ### Stage 3: Gate Mutation Behind Digest-Matched Operator Approval
 

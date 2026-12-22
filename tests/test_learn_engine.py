@@ -67,3 +67,65 @@ def test_learn_negative_controls(cand: dict, code: str) -> None:
     rec = learn_engine.evaluate_proposal(cfg)
     assert rec["status"] == "refused"
     assert code in {v["code"] for v in rec["violations"]}
+
+
+def test_learn_propose_with_pattern_extract_feedforward_and_level_up_triage(tmp_path: Path, capsys) -> None:
+    db_file = tmp_path / "loop_patterns.sqlite"
+    samples = [
+        {"runtime": "cc", "session_id": f"s{i}", "observed_utc": f"2026-12-2{i % 2}T0{i}:00:00Z", "text": "drift stale retry timeout" if i % 2 == 0 else "verified green pass"}
+        for i in range(8)
+    ]
+    pe_payload = {
+        "samples": samples,
+        "set_pairs": [f"extractor.db_path={db_file.as_posix()}"],
+    }
+    inp = tmp_path / "loop_in.json"
+    inp.write_text(json.dumps({
+        "proposal_id": "closed-loop-1",
+        "pattern_extract_input": pe_payload,
+        "candidates": [{
+            "id": "c-loop",
+            "kind": "config_gate",
+            "target_path": "config/gates.json",
+            "summary": "Bind extracted drift features into deterministic gate.",
+            "evidence_ids": ["ev-loop-1"],
+            "content": "{\"gate\": \"verified\"}\n",
+        }],
+    }), encoding="utf-8")
+    rc = cli.main(["learn", "--config-json", str(CFG_PATH), "--input-json", str(inp), "propose"])
+    assert rc == 0
+    rec = json.loads(capsys.readouterr().out)
+    assert rec["status"] == "ready_for_approval"
+    ff = rec["pattern_extract_feedforward"]
+    assert ff is not None
+    assert ff["domain"] == "runtime_logs"
+    assert ff["total_items"] == 8
+    assert ff["feedforward_sha256"].startswith("sha256:")
+
+    lu_in = tmp_path / "level_up.json"
+    lu_in.write_text(json.dumps({
+        "pattern_extract_input": pe_payload,
+        "level_up_items": [
+            {"id": "lu-1", "disposition": "eliminate", "target_surface": "stale_workflows", "rationale": "Retire legacy workflow copies", "evidence_ids": ["ev-1"], "long_term_roi_rank": 1},
+            {"id": "lu-2", "disposition": "automate", "target_surface": "catalog_refresh", "rationale": "Automate catalog diff guard", "evidence_ids": ["ev-2"], "long_term_roi_rank": 2},
+            {"id": "lu-3", "disposition": "delegate", "target_surface": "cross_family_review", "rationale": "Route audit to distinct family", "evidence_ids": ["ev-3"], "long_term_roi_rank": 3},
+        ],
+    }), encoding="utf-8")
+    rc_lu = cli.main(["learn", "--config-json", str(CFG_PATH), "--input-json", str(lu_in), "level-up"])
+    assert rc_lu == 0
+    lu_rec = json.loads(capsys.readouterr().out)
+    assert lu_rec["status"] == "ready_for_approval"
+    assert lu_rec["level_up_sha256"].startswith("sha256:")
+    assert [c["disposition"] for c in lu_rec["candidates"]] == ["eliminate", "automate", "delegate"]
+    assert lu_rec["pattern_extract_feedforward"]["ingest_delta"]["skipped_unchanged"] == 8
+
+    # Negative control: > 3 candidates triggers LEVEL_UP_OVER_CAP
+    over_cfg = learn_engine.load_config(CFG_PATH, {
+        "level_up_items": [
+            {"id": f"x-{i}", "disposition": "defer", "target_surface": "s", "rationale": "r", "evidence_ids": ["e"]}
+            for i in range(4)
+        ]
+    })
+    over_rec = learn_engine.evaluate_level_up(over_cfg)
+    assert over_rec["status"] == "refused"
+    assert "LEVEL_UP_OVER_CAP" in {v["code"] for v in over_rec["violations"]}

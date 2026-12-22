@@ -26,9 +26,9 @@ This procedure builds a feature or a skeleton CLI the same way every time: one m
 
 ## Skeleton Procedure (Ordered Stages)
 
-### Stage 1: Probe for Existing Coverage
+### Stage 1: Probe Existing Coverage, CLI Guard, and Level-Up Triage
 
-Search the code graph (`pwos code-graph search`) and the skill index before creating anything; upgrade an existing module when it already covers the need.
+Search the code graph (`pwos code-graph search`), run `pwos pattern-extract check-cli-guard` against candidate script paths, and run `pwos learn level-up` (`eliminate`, `automate`, `delegate`, `defer`) before creating anything; upgrade an existing canonical CLI module when it already covers the need.
 
 ### Stage 2: Write the RED Baseline
 
@@ -38,9 +38,9 @@ Write the test first against the intended CLI and config contract, and observe i
 
 Create the module with the shared layer arguments, the example config with locked keys and neutral placeholder values, and the SKILL.md with Overview, Invariants, ordered Stages, Artifacts and Hard Boundaries.
 
-### Stage 4: GREEN, Determinism and Lint
+### Stage 4: GREEN, Determinism, Lint, and Closed-Loop Pattern Feedforward
 
-Make the test pass, run the CLI three times on the same input and compare output digests, and run `pwos zero-hardcoding-lint` with the module listed in `cli_scope`.
+Make the test pass, run the CLI three times on the same input and compare output digests, run `pwos zero-hardcoding-lint` with the module listed in `cli_scope`, and run `pwos pattern-extract extract` (`pwos learn propose` / `level-up` feedforward) to persist incremental drift signals without hardcoded thresholds.
 
 ### Stage 5: Register and Review
 

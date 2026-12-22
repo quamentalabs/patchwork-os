@@ -49,5 +49,20 @@
       "destination": "config/gates.json",
       "when": "Deterministic lint/hook check preventing repeat defects."
     }
+  },
+  "level_up_contract": {
+    "allowed_dispositions": [
+      "eliminate",
+      "automate",
+      "delegate",
+      "defer"
+    ],
+    "max_candidates": 3,
+    "require_pattern_extract_binding": false
+  },
+  "pattern_extract_loop": {
+    "enabled": true,
+    "config_path": "config/pattern_extract.example.json",
+    "feedforward_top_k": 3
   }
 }

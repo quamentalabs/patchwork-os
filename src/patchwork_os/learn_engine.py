@@ -11,8 +11,10 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Mapping, Sequence
 
 from .config_loader import ConfigRefusal, add_three_layer_cli_arguments, resolve_locked_config
+from . import pattern_extract
 
 VALID_CLASSES = frozenset({"rule", "skill", "pattern_doc", "config_gate"})
+VALID_DISPOSITIONS = frozenset({"eliminate", "automate", "delegate", "defer"})
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 
@@ -41,8 +43,89 @@ def load_config(
         input_json,
         set_pairs,
         expected_kind="pwos-learn-config",
-        allow_new_top_keys=("proposal_id", "candidates"),
+        allow_new_top_keys=("proposal_id", "candidates", "pattern_extract_input", "level_up_items"),
     )
+
+
+def _run_pattern_extract_feedforward(cfg: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Optionally run pwos pattern-extract to bind closed-loop feedforward evidence."""
+    pe_input = cfg.get("pattern_extract_input")
+    if not isinstance(pe_input, Mapping) or not (pe_input.get("samples") or pe_input.get("map_nodes")):
+        return None
+    loop_cfg = cfg.get("pattern_extract_loop") or {}
+    if loop_cfg.get("enabled") is False:
+        return None
+    pe_cfg_path = pe_input.get("config_path") or loop_cfg.get("config_path")
+    if not pe_cfg_path:
+        raise LearnEngineRefusal("PATTERN_EXTRACT_CONFIG_REQUIRED", "missing pattern_extract_loop.config_path")
+    pe_path = Path(str(pe_cfg_path))
+    if not pe_path.is_absolute():
+        pe_path = (Path(__file__).resolve().parents[2] / pe_path).resolve()
+    override_payload = {k: v for k, v in pe_input.items() if k not in ("config_path", "set_pairs")}
+    set_pairs = list(pe_input.get("set_pairs") or ())
+    pe_cfg = pattern_extract.load_config(pe_path, override_payload, set_pairs)
+    extracted = pattern_extract.extract_patterns(pe_cfg)
+    top_k = max(1, int(loop_cfg.get("feedforward_top_k", 3)))
+    return {
+        "domain": extracted["domain"],
+        "backend": extracted["backend"],
+        "total_items": extracted["total_items"],
+        "ingest_delta": extracted["ingest_delta"],
+        "top_attention_features": extracted["top_attention_features"][:top_k],
+        "archetypes": extracted["archetypes"][:top_k],
+        "cross_map_bridges_count": len(extracted.get("cross_map_bridges") or ()),
+        "feedforward_sha256": _sha256(extracted),
+    }
+
+
+def evaluate_level_up(cfg: Mapping[str, Any]) -> dict[str, Any]:
+    """Triage work into eliminate/automate/delegate/defer and emit bounded improvement candidates."""
+    contract = cfg.get("level_up_contract") or {}
+    allowed = frozenset(str(x).lower() for x in (contract.get("allowed_dispositions") or VALID_DISPOSITIONS))
+    max_candidates = int(contract.get("max_candidates", 3))
+    items = cfg.get("level_up_items")
+    if not isinstance(items, list) or not items:
+        raise LearnEngineRefusal("LEVEL_UP_ITEMS_REQUIRED", "provide a non-empty level_up_items list via --input-json")
+
+    feedforward = _run_pattern_extract_feedforward(cfg)
+    violations: list[dict[str, str]] = []
+    if contract.get("require_pattern_extract_binding") and feedforward is None:
+        violations.append({"item_id": "*", "code": "PATTERN_EXTRACT_BINDING_REQUIRED", "detail": "supply pattern_extract_input"})
+    if len(items) > max_candidates:
+        violations.append({"item_id": "*", "code": "LEVEL_UP_OVER_CAP", "detail": f"{len(items)} > {max_candidates}"})
+
+    normalized: list[dict[str, Any]] = []
+    for raw in items:
+        iid = str(raw.get("id", "")).strip()
+        disp = str(raw.get("disposition", "")).strip().lower()
+        target = str(raw.get("target_surface", "")).strip()
+        rationale = str(raw.get("rationale", "")).strip()
+        ev = list(raw.get("evidence_ids") or ())
+        if not iid or disp not in allowed:
+            raise LearnEngineRefusal("LEVEL_UP_ITEM_INVALID", f"{iid!r}/{disp!r}")
+        if not ev:
+            violations.append({"item_id": iid, "code": "EVIDENCE_ID_REQUIRED", "detail": "missing evidence_ids"})
+        normalized.append({
+            "id": iid,
+            "disposition": disp,
+            "target_surface": target,
+            "rationale": rationale,
+            "evidence_ids": ev,
+            "long_term_roi_rank": int(raw.get("long_term_roi_rank", len(normalized) + 1)),
+        })
+    normalized.sort(key=lambda r: (r["long_term_roi_rank"], r["id"]))
+    receipt: dict[str, Any] = {
+        "schema_version": 1,
+        "kind": "pwos-level-up-receipt",
+        "max_candidates": max_candidates,
+        "mutations_performed": False,
+        "status": "ready_for_approval" if not violations else "refused",
+        "violations": violations,
+        "candidates": normalized,
+        "pattern_extract_feedforward": feedforward,
+    }
+    receipt["level_up_sha256"] = _sha256(receipt)
+    return receipt
 
 
 def evaluate_proposal(cfg: Mapping[str, Any]) -> dict[str, Any]:
@@ -98,6 +181,7 @@ def evaluate_proposal(cfg: Mapping[str, Any]) -> dict[str, Any]:
             "content_sha256": "sha256:" + hashlib.sha256(content_bytes).hexdigest(),
         })
 
+    feedforward = _run_pattern_extract_feedforward(cfg)
     receipt: dict[str, Any] = {
         "schema_version": 1,
         "kind": "pwos-learn-proposal-receipt",
@@ -108,6 +192,7 @@ def evaluate_proposal(cfg: Mapping[str, Any]) -> dict[str, Any]:
         "status": "ready_for_approval" if not violations else "refused",
         "violations": violations,
         "candidates": compact,
+        "pattern_extract_feedforward": feedforward,
     }
     receipt["proposal_sha256"] = _sha256(receipt)
     return receipt
@@ -137,6 +222,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("contract")
     sub.add_parser("propose")
+    sub.add_parser("level-up")
     p_app = sub.add_parser("verify-approval")
     p_app.add_argument("--proposal", required=True)
     p_app.add_argument("--approval", default=None)
@@ -152,11 +238,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "max_rule_bytes": cfg["max_rule_bytes"],
                 "max_skill_md_bytes": cfg["max_skill_md_bytes"],
                 "security_locked_keys": cfg["security_locked_keys"],
+                "pattern_extract_loop": cfg.get("pattern_extract_loop"),
+                "level_up_contract": cfg.get("level_up_contract"),
                 "provenance": cfg.get("_config_provenance"),
             }, ensure_ascii=False, indent=2))
             return 0
         if args.cmd == "propose":
             rec = evaluate_proposal(cfg)
+            print(json.dumps(rec, ensure_ascii=False, indent=2))
+            return 0 if not rec["violations"] else 2
+        if args.cmd == "level-up":
+            rec = evaluate_level_up(cfg)
             print(json.dumps(rec, ensure_ascii=False, indent=2))
             return 0 if not rec["violations"] else 2
         if args.cmd == "verify-approval":
