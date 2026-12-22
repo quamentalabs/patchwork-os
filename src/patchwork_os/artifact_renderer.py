@@ -904,6 +904,269 @@ class _TagCollector(HTMLParser):
         self.tags.add(tag.lower())
 
 
+
+_SVG_EPS = 0.5
+_SVG_CONTAINERS = frozenset({"svg", "g", "a", "text", "tspan"})
+_SVG_NUM_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$")
+_SVG_FONT_SIZE_RE = re.compile(r"font-size\s*:\s*([0-9.]+)\s*(?:px)?", re.IGNORECASE)
+_SVG_FONT_FAMILY_RE = re.compile(r"font-family\s*:\s*([^;]+)", re.IGNORECASE)
+_SVG_ANCHOR_RE = re.compile(r"text-anchor\s*:\s*(start|middle|end)", re.IGNORECASE)
+_SVG_TRANSLATE_RE = re.compile(
+    r"^\s*translate\(\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))(?:\s*[,\s]\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)))?\s*\)\s*$"
+)
+_SVG_MONO_HINT_RE = re.compile(r"mono|courier|consolas|menlo|fira\s*code|jetbrains", re.IGNORECASE)
+_SVG_CSS_RISK_RE = re.compile(
+    r"(?:letter-spacing|word-spacing|font-size|transform)\s*:", re.IGNORECASE
+)
+
+
+def _svg_num(val: str | None) -> float | None:
+    if not val:
+        return None
+    s = val.strip().removesuffix("px").strip()
+    if _SVG_NUM_RE.fullmatch(s):
+        return float(s)
+    return None
+
+
+def _svg_parse_viewbox(raw: str | None) -> list[float] | None:
+    if not raw:
+        return None
+    parts = re.split(r"[\s,]+", raw.strip())
+    if len(parts) != 4:
+        return None
+    nums = [_svg_num(p) for p in parts]
+    if any(n is None for n in nums):
+        return None
+    assert nums[2] is not None and nums[3] is not None
+    if nums[2] <= 0 or nums[3] <= 0:
+        return None
+    return [float(n) for n in nums]  # type: ignore[arg-type]
+
+
+def _svg_char_em(ch: str, mono: bool) -> float:
+    if mono:
+        return 0.56 if ord(ch) < 128 else 0.92
+    if ord(ch) > 0x2E7F:
+        return 0.92
+    if ch in " ilIjtfr.,:;!'|`":
+        return 0.24
+    if ch in "mwMW@#%&":
+        return 0.76
+    if ch.isupper():
+        return 0.58
+    if ch.isdigit():
+        return 0.50
+    return 0.45
+
+
+def _svg_width_lower_bound(text: str, font_size: float, font_family: str) -> tuple[float, str]:
+    mono = bool(_SVG_MONO_HINT_RE.search(font_family or ""))
+    em_sum = sum(_svg_char_em(ch, mono) for ch in text)
+    return em_sum * font_size, ("mono-lb" if mono else "sans-lb")
+
+
+def _svg_css_risk_classes(html: str) -> set[str]:
+    risky: set[str] = set()
+    for style_block in re.findall(r"<style\b[^>]*>(.*?)</style>", html, flags=re.DOTALL | re.IGNORECASE):
+        for sel, body in re.findall(r"([^{}]+)\{([^{}]+)\}", style_block):
+            if _SVG_CSS_RISK_RE.search(body):
+                for cls in re.findall(r"\.([A-Za-z0-9_-]+)", sel):
+                    risky.add(cls)
+    return risky
+
+
+class _SvgGeometryScan(HTMLParser):
+    def __init__(self, risky_classes: set[str]) -> None:
+        super().__init__(convert_charrefs=True)
+        self.risky_classes = risky_classes
+        self.svgs: list[dict[str, Any]] = []
+        self.stack: list[tuple[str, dict[str, Any]]] = []
+        self.text: dict[str, Any] | None = None
+
+    def _ctx(self) -> dict[str, Any]:
+        if self.stack:
+            return dict(self.stack[-1][1])
+        return {
+            "svg": -1,
+            "tx": 0.0,
+            "ty": 0.0,
+            "ok": True,
+            "font_size": None,
+            "font_family": "",
+            "anchor": "start",
+            "css_risk": False,
+        }
+
+    def _inherit(self, tag: str, attrs: dict[str, str]) -> dict[str, Any]:
+        c = self._ctx()
+        style = attrs.get("style") or ""
+        fs = _svg_num(attrs.get("font-size"))
+        if fs is None:
+            m = _SVG_FONT_SIZE_RE.search(style)
+            if m:
+                fs = _svg_num(m.group(1))
+        if fs is not None and fs > 0:
+            c["font_size"] = fs
+        ff = attrs.get("font-family")
+        if not ff:
+            m = _SVG_FONT_FAMILY_RE.search(style)
+            if m:
+                ff = m.group(1).strip()
+        if ff:
+            c["font_family"] = ff
+        anc = attrs.get("text-anchor")
+        if not anc:
+            m = _SVG_ANCHOR_RE.search(style)
+            if m:
+                anc = m.group(1).strip().lower()
+        if anc:
+            c["anchor"] = anc.lower()
+        tr = attrs.get("transform")
+        if tr:
+            mt = _SVG_TRANSLATE_RE.match(tr)
+            if mt:
+                c["tx"] += float(mt.group(1))
+                c["ty"] += float(mt.group(2) or 0.0)
+            else:
+                c["ok"] = False
+        cls_attr = attrs.get("class") or ""
+        if any(cl in self.risky_classes for cl in cls_attr.split()):
+            if "font-size" not in attrs and not _SVG_FONT_SIZE_RE.search(style):
+                c["css_risk"] = True
+        return c
+
+    def handle_starttag(self, tag: str, attrs_list: list[tuple[str, str | None]]) -> None:
+        self._open(tag.lower(), {k.lower(): (v or "") for k, v in attrs_list}, leaf=False)
+
+    def handle_startendtag(self, tag: str, attrs_list: list[tuple[str, str | None]]) -> None:
+        self._open(tag.lower(), {k.lower(): (v or "") for k, v in attrs_list}, leaf=True)
+
+    def _open(self, tag: str, attrs: dict[str, str], *, leaf: bool) -> None:
+        inside = bool(self.stack and self.stack[-1][1]["svg"] >= 0)
+        pos = self.getpos()
+        if tag == "svg":
+            c = self._inherit(tag, attrs)
+            vb = _svg_parse_viewbox(attrs.get("viewbox"))
+            if vb is None:
+                w, h = _svg_num(attrs.get("width")), _svg_num(attrs.get("height"))
+                vb = [0.0, 0.0, w, h] if w and h else None
+            self.svgs.append({"viewbox": vb, "rects": [], "texts": []})
+            c.update(svg=len(self.svgs) - 1, tx=0.0, ty=0.0, ok=not inside)
+            if not leaf:
+                self.stack.append((tag, c))
+            return
+        if not inside:
+            return
+        c = self._inherit(tag, attrs)
+        if tag == "rect":
+            x = _svg_num(attrs.get("x", "0"))
+            y = _svg_num(attrs.get("y", "0"))
+            w = _svg_num(attrs.get("width"))
+            h = _svg_num(attrs.get("height"))
+            if c["ok"] and None not in (x, y, w, h) and w > 0 and h > 0:  # type: ignore[operator]
+                self.svgs[c["svg"]]["rects"].append({
+                    "x": float(x) + c["tx"], "y": float(y) + c["ty"], "w": float(w), "h": float(h),  # type: ignore[arg-type]
+                })
+        elif tag == "text" and self.text is None:
+            xs = (attrs.get("x") or "0").split()
+            ys = (attrs.get("y") or "0").split()
+            self.text = {
+                "svg": c["svg"], "pos": pos, "ctx": c, "attrs": attrs,
+                "x": _svg_num(xs[0]) if len(xs) == 1 else None,
+                "y": _svg_num(ys[0]) if len(ys) == 1 else None,
+                "complex": any(k in attrs for k in ("dx", "rotate")),
+                "chunks": [],
+            }
+        elif tag == "tspan" and self.text is not None:
+            if any(k in attrs for k in ("x", "y", "dx", "dy", "rotate")) or c != self.text["ctx"]:
+                self.text["complex"] = True
+        if tag in _SVG_CONTAINERS and not leaf:
+            self.stack.append((tag, c))
+
+    def handle_endtag(self, tag: str) -> None:
+        tag = tag.lower()
+        if tag == "text" and self.text is not None:
+            self._finish()
+        for i in range(len(self.stack) - 1, -1, -1):
+            if self.stack[i][0] == tag:
+                del self.stack[i:]
+                break
+
+    def handle_data(self, data: str) -> None:
+        if self.text is not None and self.stack and self.stack[-1][0] in ("text", "tspan", "a"):
+            self.text["chunks"].append(data)
+
+    def _finish(self) -> None:
+        t, self.text = self.text, None
+        assert t is not None
+        c = t["ctx"]
+        content = re.sub(r"\s+", " ", "".join(t["chunks"])).strip()
+        t["content"] = content
+        size = c["font_size"]
+        length = _svg_num(t["attrs"].get("textlength"))
+        reason = (
+            "frame" if not c["ok"]
+            else "css_risk" if c["css_risk"]
+            else "complex" if t["complex"]
+            else "position" if t["x"] is None or t["y"] is None
+            else "empty" if not content
+            else "size" if size is None and length is None
+            else "anchor" if c["anchor"] not in ("start", "middle", "end")
+            else None
+        )
+        t["unmeasured"] = reason
+        if reason is None:
+            w, model = (
+                (length, "textLength")
+                if length is not None
+                else _svg_width_lower_bound(content, float(size), c["font_family"])  # type: ignore[arg-type]
+            )
+            x, y = float(t["x"]) + c["tx"], float(t["y"]) + c["ty"]
+            off = {"start": 0.0, "middle": -0.5, "end": -1.0}[c["anchor"]]
+            t.update(
+                root_x=x, root_y=y, lb_width=w, model=model, tx=c["tx"], off=off,
+                lb_x0=x + off * w, lb_x1=x + (1.0 + off) * w,
+            )
+        self.svgs[t["svg"]]["texts"].append(t)
+
+
+def _svg_enclosing_rect(rects: list[dict[str, float]], x: float, y: float) -> dict[str, float] | None:
+    inside = [r for r in rects if r["x"] <= x <= r["x"] + r["w"] and r["y"] <= y <= r["y"] + r["h"]]
+    return min(inside, key=lambda r: r["w"] * r["h"]) if inside else None
+
+
+def check_svg_geometry(html_text: str) -> list[dict[str, str]]:
+    """Deterministic lower-bound SVG geometry lint catching text box overflow and viewBox clipping."""
+    scan = _SvgGeometryScan(_svg_css_risk_classes(html_text))
+    scan.feed(html_text)
+    scan.close()
+    findings: list[dict[str, str]] = []
+    for si, svg in enumerate(scan.svgs):
+        vb = svg["viewbox"]
+        for ti, t in enumerate(svg["texts"]):
+            if t["unmeasured"] is not None:
+                continue
+            rect = _svg_enclosing_rect(svg["rects"], t["root_x"], t["root_y"])
+            label = t.get("content", "")[:60]
+            if rect and (t["lb_x0"] < rect["x"] - _SVG_EPS or t["lb_x1"] > rect["x"] + rect["w"] + _SVG_EPS):
+                findings.append({
+                    "code": "SVG_TEXT_OVERFLOW_BOX",
+                    "detail": (
+                        f"svg#{si} text#{ti} line {t['pos'][0]}: width>={t['lb_width']:.1f} "
+                        f"({t['model']}) vs rect x={rect['x']:g} w={rect['w']:g}: {label!r}"
+                    ),
+                })
+            if vb and (t["lb_x0"] < vb[0] - _SVG_EPS or t["lb_x1"] > vb[0] + vb[2] + _SVG_EPS):
+                findings.append({
+                    "code": "SVG_TEXT_VIEWBOX_CLIP",
+                    "detail": (
+                        f"svg#{si} text#{ti} line {t['pos'][0]}: [{t['lb_x0']:.1f},{t['lb_x1']:.1f}] "
+                        f"outside viewBox [{vb[0]:g},{vb[0] + vb[2]:g}]"
+                    ),
+                })
+    return findings
+
 def lint_html(html_text: str, audience: str = "shareable") -> list[dict[str, str]]:
     """Default-deny static allowlist linter for silent offline visual briefs."""
     findings: list[dict[str, str]] = []
@@ -920,6 +1183,7 @@ def lint_html(html_text: str, audience: str = "shareable") -> list[dict[str, str
         findings.append({"code": "ARIA_TABS_MISSING", "detail": "Accessible tablist/tabpanel markup missing"})
     if "stroke:var(--line)" in html_text or 'stroke="var(--line)"' in html_text:
         findings.append({"code": "SVG_STROKE_FLOOR_VIOLATION", "detail": "SVG stroke must be >= #4A4A4A, never var(--line)"})
+    findings.extend(check_svg_geometry(html_text))
     _ = audience
     return findings
 
