@@ -17,8 +17,11 @@ def test_load_and_validate_default_layout() -> None:
     cfg = tg.load_config(CFG_PATH)
     res = tg.validate_layout(cfg, cfg)
     assert res["ok"] is True
-    assert res["group_count"] == 6
+    assert res["group_count"] == 7
+    assert "runtime_launch_reap" in {g["id"] for g in res["feature_groups"]}
     assert set(res["zones_used"]) == {"top_rail", "main_left", "main_right", "bottom_dock"}
+    assert set(cfg["runtime_launch_catalog"]["families"]) == {"claude", "codex", "agy", "kiro", "muse"}
+    assert "wsl-pty-bridge" in cfg["runtime_launch_catalog"]["transports"]
 
 
 def test_refuses_locked_key_override_unknown_key_and_invalid_zone(capsys) -> None:
@@ -38,7 +41,7 @@ def test_refuses_locked_key_override_unknown_key_and_invalid_zone(capsys) -> Non
         tg.validate_layout(cfg, bad_layout)
 
 
-def test_render_html_has_drag_drop_keyboard_move_expand_modal_and_zero_leaks(tmp_path: Path) -> None:
+def test_render_html_has_drag_drop_pty_launcher_reaper_modal_and_zero_leaks(tmp_path: Path) -> None:
     out_file = tmp_path / "studio.html"
     rc = tg.main(["--config-json", str(CFG_PATH), "render", "--out", str(out_file)])
     assert rc == 0
@@ -46,6 +49,8 @@ def test_render_html_has_drag_drop_keyboard_move_expand_modal_and_zero_leaks(tmp
     for marker in (
         'draggable', 'dragstart', 'dragover', 'drop', 'Move Zone', 'aria-expanded',
         'btn-expand-all', 'btn-collapse-all', 'node-detail-modal', 'export-json', '<svg',
+        'pty-btn-launch', 'pty-btn-control', 'pty-btn-reap', 'pty-terminal-log',
+        'zero-cdn-ansi-pty', 'wsl-pty-bridge', 'End & Reap',
     ):
         assert marker in text
     assert "innerHTML" not in text

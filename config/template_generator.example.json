@@ -20,6 +20,26 @@
     "bottom_dock"
   ],
   "default_title": "Patchwork-OS Modular Cockpit Layout Studio",
+  "runtime_launch_catalog": {
+    "families": ["claude", "codex", "agy", "kiro", "muse"],
+    "models_by_family": {
+      "claude": ["model-opus-tier", "model-sonnet-tier"],
+      "codex": ["model-frontier-tier", "model-mini-tier"],
+      "agy": ["model-pro-tier", "model-flash-tier"],
+      "kiro": ["model-reasoning-tier", "model-fast-tier"],
+      "muse": ["model-wonder-tier", "model-lite-tier"]
+    },
+    "efforts": ["low", "medium", "high", "xhigh"],
+    "transports": [
+      "zero-cdn-ansi-pty",
+      "native-posix-pty",
+      "win-conpty",
+      "wsl-pty-bridge",
+      "local-xterm-js"
+    ],
+    "workspaces": ["isolated-worktree", "read-only-ssot", "workspace-home"],
+    "permissions": ["standard-safe", "workspace-auto", "explicit-opt-in-bypass"]
+  },
   "feature_groups": [
     {
       "id": "roi_selector",
@@ -55,6 +75,17 @@
       "preview_kind": "graph_svg"
     },
     {
+      "id": "runtime_launch_reap",
+      "title": "Runtime + Model + Effort Launcher & Embedded PTY Terminal",
+      "zone": "main_right",
+      "order": 2,
+      "collapsible": true,
+      "default_expanded": true,
+      "badge": "PTY · Launch/Reap",
+      "description": "Config-driven 5-runtime (claude/codex/agy/kiro/muse) x model x effort x PTY transport (zero-CDN vanilla ANSI, native ConPTY/POSIX, WSL PTY, local xterm) launch, read-only/take-control lease, and orphan-zero End & Reap console.",
+      "preview_kind": "launcher_pty_interactive"
+    },
+    {
       "id": "preview_gallery",
       "title": "Visual Reference Preview Gallery",
       "zone": "main_left",
@@ -68,12 +99,12 @@
     {
       "id": "terminal_dock",
       "title": "Multi-Runtime Xterm & Native Session Dock",
-      "zone": "main_right",
-      "order": 2,
+      "zone": "main_left",
+      "order": 3,
       "collapsible": true,
-      "default_expanded": true,
+      "default_expanded": false,
       "badge": "5-Runtime",
-      "description": "Cross-runtime session multiplexer status (claude, codex, agy, kiro, muse) with focus and lease witnesses.",
+      "description": "Cross-runtime session multiplexer telemetry (claude, codex, agy, kiro, muse) with focus and lease witnesses.",
       "preview_kind": "terminal_svg"
     },
     {

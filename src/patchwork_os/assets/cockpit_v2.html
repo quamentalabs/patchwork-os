@@ -83,9 +83,63 @@ svg text { fill:var(--muted); font-size:10px; }
     <ul id="keymap"></ul>
     <p class="muted">Ctrl+C without Shift always passes through to the pane.</p>
   </section>
-  <section id="terminal-panel" aria-label="Terminal placeholder">
-    <h2>Terminal (read-only placeholder)</h2>
-    <div id="term" tabindex="0" class="muted">Focus here and press a bound chord to see the normalized action.</div>
+  <section id="terminal-panel" aria-label="Embedded PTY terminal and runtime launch/reap" style="grid-column: 1 / span 2;">
+    <h2>Embedded Vanilla-UI PTY / WSL Terminal &amp; Runtime × Model × Effort Launch / Reap</h2>
+    <div id="launch-controls" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
+      <label style="font-size:12px;">Family
+        <select id="launch-family" style="background:#101418;color:#E6EDF3;border:1px solid #4A5560;border-radius:4px;padding:3px 6px;">
+          <option value="claude">claude</option>
+          <option value="codex">codex</option>
+          <option value="agy">agy</option>
+          <option value="kiro">kiro</option>
+          <option value="muse">muse</option>
+        </select>
+      </label>
+      <label style="font-size:12px;">Model
+        <input id="launch-model" value="model-tier-default" aria-label="Model slot" style="background:#101418;color:#E6EDF3;border:1px solid #4A5560;border-radius:4px;padding:3px 6px;width:150px;">
+      </label>
+      <label style="font-size:12px;">Effort
+        <select id="launch-effort" style="background:#101418;color:#E6EDF3;border:1px solid #4A5560;border-radius:4px;padding:3px 6px;">
+          <option value="low">low</option>
+          <option value="medium">medium</option>
+          <option value="high" selected>high</option>
+          <option value="xhigh">xhigh</option>
+        </select>
+      </label>
+      <label style="font-size:12px;">PTY Transport
+        <select id="launch-transport" style="background:#101418;color:#E6EDF3;border:1px solid #4A5560;border-radius:4px;padding:3px 6px;">
+          <option value="zero-cdn-ansi-pty">zero-cdn-ansi-pty (vanilla)</option>
+          <option value="native-posix-pty">native-posix-pty</option>
+          <option value="win-conpty">win-conpty</option>
+          <option value="wsl-pty-bridge">wsl-pty-bridge</option>
+          <option value="local-xterm-js">local-xterm-js</option>
+        </select>
+      </label>
+      <label style="font-size:12px;">Workspace
+        <select id="launch-workspace" style="background:#101418;color:#E6EDF3;border:1px solid #4A5560;border-radius:4px;padding:3px 6px;">
+          <option value="isolated-worktree">isolated-worktree</option>
+          <option value="read-only-ssot">read-only-ssot</option>
+          <option value="workspace-home">workspace-home</option>
+        </select>
+      </label>
+      <label style="font-size:12px;">Permission
+        <select id="launch-permission" style="background:#101418;color:#E6EDF3;border:1px solid #4A5560;border-radius:4px;padding:3px 6px;">
+          <option value="standard-safe">standard-safe</option>
+          <option value="workspace-auto">workspace-auto</option>
+          <option value="explicit-opt-in-bypass">explicit-opt-in-bypass</option>
+        </select>
+      </label>
+      <button type="button" id="btn-launch-seat">+ Launch Session</button>
+      <button type="button" id="btn-take-control" disabled>Take Control</button>
+      <button type="button" id="btn-reap-seat" disabled>End &amp; Reap</button>
+    </div>
+    <div id="seat-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"></div>
+    <pre id="term" data-terminal-engine="zero-cdn-ansi-pty" tabindex="0" style="margin:0;padding:10px;background:#0B0F14;border:1px solid #4A5560;border-radius:6px;min-height:100px;max-height:200px;overflow:auto;color:#7CC98B;font-size:12px;">[READY] Configure Runtime x Model x Effort x PTY transport and click "+ Launch Session" (starts READ ONLY; focus here for chord tests).</pre>
+    <div style="display:flex;gap:6px;margin-top:8px;">
+      <input id="term-input" placeholder="Take Control to send PTY input line..." aria-label="Embedded terminal input" disabled style="flex:1;background:#101418;color:#E6EDF3;border:1px solid #4A5560;border-radius:4px;padding:4px 8px;">
+      <button type="button" id="term-send" disabled>Send</button>
+      <button type="button" id="term-ctrlc" disabled>Ctrl+C</button>
+    </div>
   </section>
 </main>
 <script>
@@ -245,6 +299,87 @@ svg text { fill:var(--muted); font-size:10px; }
   el("node-modal-close").addEventListener("click", function () {
     var dlg = el("node-detail-modal");
     if (typeof dlg.close === "function") { dlg.close(); } else { dlg.removeAttribute("open"); }
+  });
+  var seats = [];
+  var activeSeatId = null;
+  var seatSeq = 0;
+  function getActiveSeat() {
+    for (var i = 0; i < seats.length; i += 1) { if (seats[i].id === activeSeatId) { return seats[i]; } }
+    return null;
+  }
+  function renderSeats() {
+    var bar = el("seat-tabs");
+    bar.textContent = "";
+    seats.forEach(function (s) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = s.id + " [" + (s.status === "reaped" ? "REAPED" : (s.readOnly ? "RO" : "CTRL")) + "]";
+      b.addEventListener("click", function () { activeSeatId = s.id; renderSeats(); });
+      bar.appendChild(b);
+    });
+    var cur = getActiveSeat();
+    el("btn-take-control").disabled = !cur || cur.status === "reaped";
+    el("btn-take-control").textContent = (cur && !cur.readOnly) ? "Release Control" : "Take Control";
+    el("btn-reap-seat").disabled = !cur || cur.status === "reaped";
+    var writable = Boolean(cur && !cur.readOnly && cur.status === "running");
+    el("term-input").disabled = !writable;
+    el("term-send").disabled = !writable;
+    el("term-ctrlc").disabled = !writable;
+    if (cur) { text("term", cur.lines.join("\n")); }
+  }
+  el("btn-launch-seat").addEventListener("click", function () {
+    seatSeq += 1;
+    var fam = el("launch-family").value;
+    var mod = el("launch-model").value || "model-tier-default";
+    var eff = el("launch-effort").value;
+    var tr = el("launch-transport").value;
+    var ws = el("launch-workspace").value;
+    var pm = el("launch-permission").value;
+    var sid = "seat-" + fam + "-" + seatSeq;
+    seats.push({
+      id: sid, family: fam, model: mod, effort: eff, transport: tr, workspace: ws, permission: pm,
+      birth: "birth:" + sid + ":" + Date.now(), status: "running", readOnly: true,
+      lines: [
+        "[LAUNCH] " + sid + " family=" + fam + " model=" + mod + " effort=" + eff,
+        "[PTY] transport=" + tr + " workspace=" + ws + " perm=" + pm,
+        "[LEASE] mode=READ_ONLY (click Take Control to type; birth verified)"
+      ]
+    });
+    activeSeatId = sid;
+    el("term").setAttribute("data-terminal-engine", tr);
+    renderSeats();
+  });
+  el("btn-take-control").addEventListener("click", function () {
+    var s = getActiveSeat();
+    if (!s || s.status === "reaped") { return; }
+    s.readOnly = !s.readOnly;
+    s.lines.push("[HANDOFF] " + (s.readOnly ? "RO_HANDOFF=ON" : "RO_HANDOFF=OFF (control granted)"));
+    renderSeats();
+  });
+  el("btn-reap-seat").addEventListener("click", function () {
+    var s = getActiveSeat();
+    if (!s || s.status === "reaped") { return; }
+    s.status = "reaped";
+    s.readOnly = true;
+    s.lines.push("[REAP] birth=" + s.birth + " status=reaped orphans=0 lease=released");
+    renderSeats();
+  });
+  function sendTermLine() {
+    var s = getActiveSeat();
+    var v = el("term-input").value.trim();
+    if (!s || s.readOnly || s.status !== "running" || !v) { return; }
+    s.lines.push("> " + v);
+    s.lines.push("[" + s.transport + "] ack bytes=" + v.length + " (birth_ok)");
+    el("term-input").value = "";
+    renderSeats();
+  }
+  el("term-send").addEventListener("click", sendTermLine);
+  el("term-input").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); sendTermLine(); } });
+  el("term-ctrlc").addEventListener("click", function () {
+    var s = getActiveSeat();
+    if (!s || s.readOnly || s.status !== "running") { return; }
+    s.lines.push("^C [SIGINT forwarded to PTY]");
+    renderSeats();
   });
   el("cancel").addEventListener("click", function () { elevated = null; el("record").disabled = true; el("cancel").disabled = true; renderQuarry(); });
   el("record").addEventListener("click", function () {

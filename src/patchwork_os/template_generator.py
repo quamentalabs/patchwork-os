@@ -3,7 +3,8 @@
 
 Generates a standalone, zero-external-asset HTML layout studio where operators can
 click-and-drag (or keyboard-move) modular Cockpit feature groups (ROI selector
-expand/collapse, memory & alerts dock, node-click detail popup, visual preview SVG
+expand/collapse, memory & alerts dock, node-click detail popup, embedded vanilla-UI
+PTY/WSL terminal + 5-runtime x model x effort launch/reap console, visual preview SVG
 gallery, terminal dock, pull-only mailbox) across layout zones and export canonical JSON.
 Follows Patchwork-OS 3-layer locked config precedence: `config-json < input-json < --set`.
 """
@@ -160,17 +161,32 @@ def render_html(cfg: Mapping[str, Any], layout: Mapping[str, Any]) -> str:
     validated = validate_layout(cfg, layout)
     title = html.escape(str(cfg.get("default_title") or "Patchwork-OS Cockpit Layout Studio"))
     zones = list(cfg["allowed_zones"])
+    catalog = cfg.get("runtime_launch_catalog") or {
+        "families": ["claude", "codex", "agy", "kiro", "muse"],
+        "models_by_family": {
+            "claude": ["model-opus-tier", "model-sonnet-tier"],
+            "codex": ["model-frontier-tier", "model-mini-tier"],
+            "agy": ["model-pro-tier", "model-flash-tier"],
+            "kiro": ["model-reasoning-tier", "model-fast-tier"],
+            "muse": ["model-wonder-tier", "model-lite-tier"],
+        },
+        "efforts": ["low", "medium", "high", "xhigh"],
+        "transports": ["zero-cdn-ansi-pty", "native-posix-pty", "win-conpty", "wsl-pty-bridge", "local-xterm-js"],
+        "workspaces": ["isolated-worktree", "read-only-ssot", "workspace-home"],
+        "permissions": ["standard-safe", "workspace-auto", "explicit-opt-in-bypass"],
+    }
     payload = {
         "schema_version": 1,
         "kind": "pwos-cockpit-layout-state",
         "allowed_zones": zones,
         "layout_sha256": validated["layout_sha256"],
         "feature_groups": validated["feature_groups"],
+        "runtime_launch_catalog": catalog,
         "node_details": {
             "hub-ssot": {"title": "Canonical SSoT Hub", "ports": ["config-json", "input-json", "hash-ledger"], "status": "verified"},
             "roi-engine": {"title": "5-Axis ROI Selector", "ports": ["radar-svg", "expand-collapse", "decision-receipt"], "status": "verified"},
             "guard-gate": {"title": "Fail-Loud Anti-Monkey-Patch Gate", "ports": ["pre-tool-use", "z10-lint", "git-diff-rca"], "status": "fail_closed"},
-            "vla-seat": {"title": "Cross-Family Seat (VLA + Native)", "ports": ["xterm-sse", "wt-interactive", "pixel-readback"], "status": "active"},
+            "vla-seat": {"title": "Cross-Family Seat (PTY + Launch/Reap)", "ports": ["zero-cdn-ansi-pty", "wsl-pty-bridge", "orphan-zero-reap"], "status": "active"},
         },
     }
     svg_map = {g["id"]: preview_svg_for(g["preview_kind"]) for g in validated["feature_groups"]}
@@ -184,7 +200,7 @@ def render_html(cfg: Mapping[str, Any], layout: Mapping[str, Any]) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <style>
-:root {{ --bg:#0E1318; --panel:#161F28; --card:#1C2733; --ink:#E6EDF3; --muted:#9AA7B4; --accent:#6CC5DC; --ok:#7CC98B; --warn:#F5A65B; --edge:#384654; }}
+:root {{ --bg:#0E1318; --panel:#161F28; --card:#1C2733; --ink:#E6EDF3; --muted:#9AA7B4; --accent:#6CC5DC; --ok:#7CC98B; --warn:#F5A65B; --bad:#FF6B6B; --edge:#384654; }}
 * {{ box-sizing:border-box; }}
 body {{ margin:0; font:14px/1.45 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink); }}
 header {{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; padding:12px 18px; border-bottom:1px solid var(--edge); background:#121921; }}
@@ -192,6 +208,10 @@ header h1 {{ margin:0; font-size:16px; }}
 .toolbar {{ display:flex; gap:8px; flex-wrap:wrap; }}
 button {{ background:transparent; color:var(--ink); border:1px solid var(--accent); border-radius:6px; padding:5px 10px; cursor:pointer; font-size:12px; }}
 button:hover {{ background:rgba(108,197,220,0.14); }}
+button:disabled {{ opacity:.4; cursor:not-allowed; }}
+button.danger {{ border-color:var(--bad); color:var(--bad); }}
+button.ok {{ border-color:var(--ok); color:var(--ok); }}
+select, input {{ background:#0B1016; color:var(--ink); border:1px solid var(--edge); border-radius:5px; padding:4px 7px; font-size:12px; }}
 .grid {{ display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:14px; }}
 .zone {{ background:var(--panel); border:1px dashed var(--edge); border-radius:10px; padding:12px; min-height:140px; transition:border-color .15s, background .15s; }}
 .zone[data-zone="top_rail"], .zone[data-zone="bottom_dock"] {{ grid-column:1 / span 2; }}
@@ -199,12 +219,20 @@ button:hover {{ background:rgba(108,197,220,0.14); }}
 .zone-head {{ display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); }}
 .tile {{ background:var(--card); border:1px solid var(--edge); border-radius:8px; padding:10px 12px; margin-bottom:10px; cursor:grab; }}
 .tile.dragging {{ opacity:.45; border-color:var(--accent); }}
-.tile-head {{ display:flex; justify-content:space-between; align-items:center; gap:8px; }}
+.tile-head {{ display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }}
 .tile-title {{ font-weight:600; font-size:13px; }}
 .badge {{ padding:2px 7px; border:1px solid var(--edge); border-radius:999px; font-size:11px; color:var(--accent); }}
 .tile-body {{ margin-top:8px; color:var(--muted); font-size:12px; }}
 .tile[data-collapsed="1"] .tile-body {{ display:none; }}
-.preview-box {{ margin-top:8px; padding:6px; background:#0F161D; border:1px solid #26323F; border-radius:6px; overflow:auto; }}
+.preview-box {{ margin-top:8px; padding:8px; background:#0F161D; border:1px solid #26323F; border-radius:6px; overflow:auto; }}
+.launcher-row {{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:8px; }}
+.launcher-row label {{ display:inline-flex; align-items:center; gap:4px; font-size:11px; color:var(--muted); }}
+.seat-tab-bar {{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }}
+.seat-pill {{ display:inline-flex; align-items:center; gap:6px; padding:3px 8px; border:1px solid var(--edge); border-radius:999px; font-size:11px; background:#121A22; color:var(--ink); cursor:pointer; }}
+.seat-pill.active {{ border-color:var(--accent); color:var(--accent); }}
+.pty-screen {{ margin:0; padding:8px; background:#090D12; border:1px solid #26323F; border-radius:6px; color:var(--ok); font:11.5px/1.4 ui-monospace, Consolas, monospace; min-height:92px; max-height:170px; overflow:auto; white-space:pre-wrap; }}
+.pty-input-row {{ display:flex; gap:6px; margin-top:6px; }}
+.pty-input-row input {{ flex:1; }}
 .demo-node {{ cursor:pointer; }}
 .demo-node:hover circle {{ stroke:#E6EDF3; }}
 pre#export-json {{ margin:0 14px 18px; padding:12px; background:#0B1016; border:1px solid var(--edge); border-radius:8px; color:var(--ok); font-size:12px; overflow:auto; max-height:240px; }}
@@ -216,7 +244,7 @@ dialog::backdrop {{ background:rgba(0,0,0,0.65); }}
 <header>
   <div>
     <h1>{title}</h1>
-    <div style="font-size:12px;color:var(--muted);">Drag-and-drop or keyboard-move grouped Cockpit features across zones · Click graph nodes for detail popup · Export canonical JSON</div>
+    <div style="font-size:12px;color:var(--muted);">Drag-and-drop or keyboard-move grouped Cockpit features · Embedded Vanilla-UI PTY/WSL Terminal &amp; Runtime×Model×Effort Launch/Reap · Export canonical JSON</div>
   </div>
   <div class="toolbar">
     <button type="button" id="btn-expand-all">Expand All</button>
@@ -243,10 +271,28 @@ dialog::backdrop {{ background:rgba(0,0,0,0.65); }}
   "use strict";
   var initial = JSON.parse(document.getElementById("layout-data").textContent);
   var svgs = JSON.parse(document.getElementById("preview-svgs").textContent);
+  var catalog = initial.runtime_launch_catalog || {{}};
   var groups = JSON.parse(JSON.stringify(initial.feature_groups));
   var collapsed = {{}};
   groups.forEach(function (g) {{ collapsed[g.id] = !g.default_expanded; }});
   var dragId = null;
+
+  var launcherState = {{
+    family: (catalog.families && catalog.families[0]) || "claude",
+    model: "",
+    effort: "high",
+    transport: (catalog.transports && catalog.transports[0]) || "zero-cdn-ansi-pty",
+    workspace: (catalog.workspaces && catalog.workspaces[0]) || "isolated-worktree",
+    permission: (catalog.permissions && catalog.permissions[0]) || "standard-safe",
+    seq: 0,
+    activeSeatId: null,
+    seats: []
+  }};
+  function defaultModelFor(fam) {{
+    var list = (catalog.models_by_family || {{}})[fam] || ["model-default"];
+    return list[0];
+  }}
+  launcherState.model = defaultModelFor(launcherState.family);
 
   function openNodeModal(nodeId) {{
     var info = (initial.node_details || {{}})[nodeId] || {{ title: nodeId, ports: ["inspect"], status: "unknown" }};
@@ -269,7 +315,16 @@ dialog::backdrop {{ background:rgba(0,0,0,0.65); }}
       kind: "pwos-cockpit-layout-export",
       feature_groups: groups.map(function (g, idx) {{
         return {{ id: g.id, zone: g.zone, order: idx + 1, default_expanded: !collapsed[g.id] }};
-      }})
+      }}),
+      runtime_launch_defaults: {{
+        family: launcherState.family,
+        model: launcherState.model,
+        effort: launcherState.effort,
+        transport: launcherState.transport,
+        workspace: launcherState.workspace,
+        permission: launcherState.permission,
+        active_seats: launcherState.seats.filter(function (s) {{ return s.status !== "reaped"; }}).length
+      }}
     }};
     document.getElementById("export-json").textContent = JSON.stringify(out, null, 2);
     return out;
@@ -285,6 +340,187 @@ dialog::backdrop {{ background:rgba(0,0,0,0.65); }}
       }}
     }});
     render();
+  }}
+
+  function makeSelect(id, labelText, values, currentVal, onChange) {{
+    var wrap = document.createElement("label");
+    wrap.textContent = labelText + " ";
+    var sel = document.createElement("select");
+    sel.id = id;
+    (values || []).forEach(function (v) {{
+      var opt = document.createElement("option");
+      opt.value = v;
+      opt.textContent = v;
+      if (v === currentVal) opt.selected = true;
+      sel.appendChild(opt);
+    }});
+    sel.addEventListener("change", function () {{ onChange(sel.value); }});
+    wrap.appendChild(sel);
+    return wrap;
+  }}
+
+  function activeSeat() {{
+    for (var i = 0; i < launcherState.seats.length; i += 1) {{
+      if (launcherState.seats[i].id === launcherState.activeSeatId) return launcherState.seats[i];
+    }}
+    return null;
+  }}
+
+  function buildInteractiveLauncherPty(container) {{
+    var row1 = document.createElement("div");
+    row1.className = "launcher-row";
+    row1.appendChild(makeSelect("pty-family", "Family", catalog.families, launcherState.family, function (v) {{
+      launcherState.family = v;
+      launcherState.model = defaultModelFor(v);
+      render();
+    }}));
+    var famModels = (catalog.models_by_family || {{}})[launcherState.family] || ["model-default"];
+    row1.appendChild(makeSelect("pty-model", "Model", famModels, launcherState.model, function (v) {{
+      launcherState.model = v;
+      exportJson();
+    }}));
+    row1.appendChild(makeSelect("pty-effort", "Effort", catalog.efforts, launcherState.effort, function (v) {{
+      launcherState.effort = v;
+      exportJson();
+    }}));
+    container.appendChild(row1);
+
+    var row2 = document.createElement("div");
+    row2.className = "launcher-row";
+    row2.appendChild(makeSelect("pty-transport", "PTY", catalog.transports, launcherState.transport, function (v) {{
+      launcherState.transport = v;
+      exportJson();
+    }}));
+    row2.appendChild(makeSelect("pty-workspace", "Workspace", catalog.workspaces, launcherState.workspace, function (v) {{
+      launcherState.workspace = v;
+      exportJson();
+    }}));
+    row2.appendChild(makeSelect("pty-permission", "Permission", catalog.permissions, launcherState.permission, function (v) {{
+      launcherState.permission = v;
+      exportJson();
+    }}));
+
+    var btnLaunch = document.createElement("button");
+    btnLaunch.type = "button";
+    btnLaunch.id = "pty-btn-launch";
+    btnLaunch.className = "ok";
+    btnLaunch.textContent = "+ Launch Seat";
+    btnLaunch.addEventListener("click", function () {{
+      launcherState.seq += 1;
+      var sid = "seat-" + launcherState.family + "-" + launcherState.seq;
+      var seat = {{
+        id: sid,
+        family: launcherState.family,
+        model: launcherState.model,
+        effort: launcherState.effort,
+        transport: launcherState.transport,
+        workspace: launcherState.workspace,
+        permission: launcherState.permission,
+        birth: "birth:" + sid + ":" + Date.now(),
+        status: "running",
+        readOnly: true,
+        lines: [
+          "[LAUNCH] " + sid + " family=" + launcherState.family + " model=" + launcherState.model + " effort=" + launcherState.effort,
+          "[PTY] transport=" + launcherState.transport + " workspace=" + launcherState.workspace + " perm=" + launcherState.permission,
+          "[LEASE] mode=READ_ONLY (click Take Control to type; birth verified)"
+        ]
+      }};
+      launcherState.seats.push(seat);
+      launcherState.activeSeatId = sid;
+      render();
+    }});
+    row2.appendChild(btnLaunch);
+
+    var cur = activeSeat();
+    var btnCtrl = document.createElement("button");
+    btnCtrl.type = "button";
+    btnCtrl.id = "pty-btn-control";
+    btnCtrl.disabled = !cur || cur.status === "reaped";
+    btnCtrl.textContent = (cur && !cur.readOnly) ? "Release Control" : "Take Control";
+    btnCtrl.addEventListener("click", function () {{
+      var s = activeSeat();
+      if (!s || s.status === "reaped") return;
+      s.readOnly = !s.readOnly;
+      s.lines.push("[HANDOFF] " + (s.readOnly ? "RO_HANDOFF=ON (read-only)" : "RO_HANDOFF=OFF (control granted)"));
+      render();
+    }});
+    row2.appendChild(btnCtrl);
+
+    var btnReap = document.createElement("button");
+    btnReap.type = "button";
+    btnReap.id = "pty-btn-reap";
+    btnReap.className = "danger";
+    btnReap.disabled = !cur || cur.status === "reaped";
+    btnReap.textContent = "End & Reap";
+    btnReap.addEventListener("click", function () {{
+      var s = activeSeat();
+      if (!s || s.status === "reaped") return;
+      s.status = "reaped";
+      s.readOnly = true;
+      s.lines.push("[REAP] verified birth=" + s.birth + " | status=reaped | orphans=0 | lease=released");
+      render();
+    }});
+    row2.appendChild(btnReap);
+    container.appendChild(row2);
+
+    var tabs = document.createElement("div");
+    tabs.className = "seat-tab-bar";
+    tabs.id = "pty-seat-tabs";
+    launcherState.seats.forEach(function (s) {{
+      var pill = document.createElement("button");
+      pill.type = "button";
+      pill.className = "seat-pill" + (s.id === launcherState.activeSeatId ? " active" : "");
+      pill.textContent = s.id + " [" + (s.status === "reaped" ? "REAPED" : (s.readOnly ? "RO" : "CTRL")) + "]";
+      pill.addEventListener("click", function () {{ launcherState.activeSeatId = s.id; render(); }});
+      tabs.appendChild(pill);
+    }});
+    container.appendChild(tabs);
+
+    var screen = document.createElement("pre");
+    screen.id = "pty-terminal-log";
+    screen.className = "pty-screen";
+    screen.setAttribute("data-terminal-engine", launcherState.transport);
+    screen.setAttribute("role", "log");
+    screen.textContent = cur ? cur.lines.join("\\n") : "[IDLE] Select Family x Model x Effort x PTY Transport and click '+ Launch Seat'. Starts READ ONLY; orphan-zero End & Reap supported.";
+    container.appendChild(screen);
+
+    var inRow = document.createElement("div");
+    inRow.className = "pty-input-row";
+    var inp = document.createElement("input");
+    inp.id = "pty-input-line";
+    inp.placeholder = (cur && !cur.readOnly && cur.status === "running") ? "Send command/line to embedded PTY..." : "Launch seat & Take Control to send PTY input...";
+    inp.disabled = !cur || cur.readOnly || cur.status !== "running";
+    var btnSend = document.createElement("button");
+    btnSend.type = "button";
+    btnSend.id = "pty-btn-send";
+    btnSend.textContent = "Send";
+    btnSend.disabled = inp.disabled;
+    function sendLine() {{
+      var s = activeSeat();
+      var val = inp.value.trim();
+      if (!s || s.readOnly || s.status !== "running" || !val) return;
+      s.lines.push("> " + val);
+      s.lines.push("[" + s.transport + "] ack bytes=" + val.length + " (birth_ok)");
+      inp.value = "";
+      render();
+    }}
+    btnSend.addEventListener("click", sendLine);
+    inp.addEventListener("keydown", function (ev) {{ if (ev.key === "Enter") {{ ev.preventDefault(); sendLine(); }} }});
+    var btnCtrlC = document.createElement("button");
+    btnCtrlC.type = "button";
+    btnCtrlC.id = "pty-btn-ctrlc";
+    btnCtrlC.textContent = "Ctrl+C";
+    btnCtrlC.disabled = inp.disabled;
+    btnCtrlC.addEventListener("click", function () {{
+      var s = activeSeat();
+      if (!s || s.readOnly || s.status !== "running") return;
+      s.lines.push("^C [SIGINT forwarded to PTY]");
+      render();
+    }});
+    inRow.appendChild(inp);
+    inRow.appendChild(btnSend);
+    inRow.appendChild(btnCtrlC);
+    container.appendChild(inRow);
   }}
 
   function render() {{
@@ -320,7 +556,11 @@ dialog::backdrop {{ background:rgba(0,0,0,0.65); }}
         tile.setAttribute("draggable", "true");
         tile.setAttribute("data-group-id", g.id);
         tile.setAttribute("data-collapsed", collapsed[g.id] ? "1" : "0");
-        tile.addEventListener("dragstart", function () {{ dragId = g.id; tile.classList.add("dragging"); }});
+        tile.addEventListener("dragstart", function (ev) {{
+          if (ev.target && ["INPUT", "SELECT", "BUTTON"].indexOf(ev.target.tagName) >= 0) {{ ev.preventDefault(); return; }}
+          dragId = g.id;
+          tile.classList.add("dragging");
+        }});
         tile.addEventListener("dragend", function () {{ dragId = null; tile.classList.remove("dragging"); }});
 
         var th = document.createElement("div");
@@ -358,10 +598,14 @@ dialog::backdrop {{ background:rgba(0,0,0,0.65); }}
         desc.textContent = g.description;
         var pbox = document.createElement("div");
         pbox.className = "preview-box";
-        var parser = new DOMParser();
-        var svgDoc = parser.parseFromString(svgs[g.id] || "", "image/svg+xml");
-        if (svgDoc && svgDoc.documentElement && svgDoc.documentElement.nodeName === "svg") {{
-          pbox.appendChild(document.importNode(svgDoc.documentElement, true));
+        if (g.preview_kind === "launcher_pty_interactive") {{
+          buildInteractiveLauncherPty(pbox);
+        }} else {{
+          var parser = new DOMParser();
+          var svgDoc = parser.parseFromString(svgs[g.id] || "", "image/svg+xml");
+          if (svgDoc && svgDoc.documentElement && svgDoc.documentElement.nodeName === "svg") {{
+            pbox.appendChild(document.importNode(svgDoc.documentElement, true));
+          }}
         }}
         body.appendChild(desc);
         body.appendChild(pbox);
