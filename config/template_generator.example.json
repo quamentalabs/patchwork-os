@@ -13,50 +13,63 @@
   ],
   "max_manual_overrides": 2,
   "forbid_external_network_assets": true,
+  "default_layout_preset": "cockpit_5zone_canonical",
   "allowed_zones": [
-    "top_rail",
-    "main_left",
-    "main_right",
-    "bottom_dock"
+    "top_hud",
+    "left_rail",
+    "center_canvas",
+    "right_workbench",
+    "bottom_quarry"
   ],
-  "default_title": "Patchwork-OS Modular Cockpit Layout Studio",
+  "default_title": "Patchwork-OS Cockpit v2 · Canonical 5-Zone Layout Studio",
   "runtime_launch_catalog": {
-    "families": ["claude", "codex", "agy", "kiro", "muse"],
+    "families": ["codex", "muse", "agy", "claude", "kiro"],
     "models_by_family": {
-      "claude": ["model-opus-tier", "model-sonnet-tier"],
       "codex": ["model-frontier-tier", "model-mini-tier"],
+      "muse": ["model-wonder-tier", "model-lite-tier"],
       "agy": ["model-pro-tier", "model-flash-tier"],
-      "kiro": ["model-reasoning-tier", "model-fast-tier"],
-      "muse": ["model-wonder-tier", "model-lite-tier"]
+      "claude": ["model-opus-tier", "model-sonnet-tier"],
+      "kiro": ["model-reasoning-tier", "model-fast-tier"]
     },
-    "efforts": ["low", "medium", "high", "xhigh"],
+    "efforts": ["xhigh", "high", "medium", "low"],
     "transports": [
       "zero-cdn-ansi-pty",
-      "native-posix-pty",
-      "win-conpty",
       "wsl-pty-bridge",
+      "win-conpty",
+      "native-posix-pty",
       "local-xterm-js"
     ],
-    "workspaces": ["isolated-worktree", "read-only-ssot", "workspace-home"],
-    "permissions": ["standard-safe", "workspace-auto", "explicit-opt-in-bypass"]
+    "workspaces": ["worktree (NAS CoW)", "work-ro (SSoT RO)", "home"],
+    "permissions": ["standard (safe)", "workspace-auto", "bypass (yolo)"]
   },
   "feature_groups": [
     {
-      "id": "roi_selector",
-      "title": "ROI Selector (Expand / Collapse + 5-Axis Radar)",
-      "zone": "top_rail",
+      "id": "top_hud_bar",
+      "title": "Top HUD Telemetry & Hot-Context Strip",
+      "zone": "top_hud",
       "order": 1,
       "collapsible": true,
       "default_expanded": true,
-      "badge": "Quarry Decision",
-      "description": "5-axis ROI radar comparison with collapsible option cards, elevation lock, and verifiable decision recording.",
-      "preview_kind": "radar_svg"
+      "badge": "V2 · OBSERVER · LIVE",
+      "description": "Global cockpit telemetry counters (nodes, resolved edges, graph provenance SHA, live panes, alerts, plane mode) and hot-context focus banner.",
+      "preview_kind": "hud_strip_interactive"
+    },
+    {
+      "id": "explorer_rail",
+      "title": "Explorer · Knowledge Map & Rules",
+      "zone": "left_rail",
+      "order": 1,
+      "collapsible": true,
+      "default_expanded": true,
+      "badge": "548 map + live",
+      "description": "Collapsible left rail mirroring the canonical Cockpit Explorer: graph schema provenance, knowledge discovery ledger, and N01-N12 verification rules.",
+      "preview_kind": "explorer_interactive"
     },
     {
       "id": "memory_alerts",
       "title": "Memory & Alerts Dock",
-      "zone": "main_left",
-      "order": 1,
+      "zone": "left_rail",
+      "order": 2,
       "collapsible": true,
       "default_expanded": true,
       "badge": "Continuity",
@@ -65,57 +78,46 @@
     },
     {
       "id": "node_detail_popup",
-      "title": "Topology Graph & Node-Click Detail Popup",
-      "zone": "main_right",
+      "title": "Star-Map Knowledge Graph & NOW-Ring Node Inspector",
+      "zone": "center_canvas",
       "order": 1,
       "collapsible": true,
       "default_expanded": true,
-      "badge": "Interactive Graph",
-      "description": "Click any graph node to inspect ports, dependencies, receipts, and health telemetry inside a modal dialog.",
-      "preview_kind": "graph_svg"
+      "badge": "POLARIS Star-Map",
+      "description": "Dominant central orbital graph with concentric rings, clickable nodes, docked NOW-Ring inspector + modal popup, activity stream, and ring legend pills.",
+      "preview_kind": "starmap_interactive"
     },
     {
       "id": "runtime_launch_reap",
-      "title": "Runtime + Model + Effort Launcher & Embedded PTY Terminal",
-      "zone": "main_right",
-      "order": 2,
+      "title": "Sessions · Launch (5-Runtime x Model x Effort) · Embedded PTY · Roster",
+      "zone": "right_workbench",
+      "order": 1,
       "collapsible": true,
       "default_expanded": true,
       "badge": "PTY · Launch/Reap",
-      "description": "Config-driven 5-runtime (claude/codex/agy/kiro/muse) x model x effort x PTY transport (zero-CDN vanilla ANSI, native ConPTY/POSIX, WSL PTY, local xterm) launch, read-only/take-control lease, and orphan-zero End & Reap console.",
+      "description": "Right workbench matching the canonical Cockpit stack: session tabs, 5-runtime x model x effort x workspace x permission launcher, embedded vanilla-UI PTY/WSL console, live roster, and orphan-zero End & Reap.",
       "preview_kind": "launcher_pty_interactive"
     },
     {
-      "id": "preview_gallery",
-      "title": "Visual Reference Preview Gallery",
-      "zone": "main_left",
-      "order": 2,
+      "id": "roi_selector",
+      "title": "Quarry ROI Decision Drawer (Expand / Collapse + S/A-Tier Option Cards)",
+      "zone": "bottom_quarry",
+      "order": 1,
       "collapsible": true,
-      "default_expanded": false,
-      "badge": "SVG Examples",
-      "description": "Zero-dependency clean-room SVG previews illustrating Cockpit panes, decision rails, and sync topology.",
-      "preview_kind": "gallery_svg"
-    },
-    {
-      "id": "terminal_dock",
-      "title": "Multi-Runtime Xterm & Native Session Dock",
-      "zone": "main_left",
-      "order": 3,
-      "collapsible": true,
-      "default_expanded": false,
-      "badge": "5-Runtime",
-      "description": "Cross-runtime session multiplexer telemetry (claude, codex, agy, kiro, muse) with focus and lease witnesses.",
-      "preview_kind": "terminal_svg"
+      "default_expanded": true,
+      "badge": "Quarry Decision",
+      "description": "Full-width bottom decision dock with expandable 5-axis ROI radar, horizontal S/A-tier scored option cards, direct record action, and custom instruction bar.",
+      "preview_kind": "quarry_drawer_interactive"
     },
     {
       "id": "mailbox_bus",
-      "title": "Pull-Only Mailbox & Event Ledger",
-      "zone": "bottom_dock",
-      "order": 1,
+      "title": "Pull-Only Mailbox & Hash-Chained Event Ledger",
+      "zone": "bottom_quarry",
+      "order": 2,
       "collapsible": true,
       "default_expanded": false,
       "badge": "Hash-Chained",
-      "description": "Pull-only cross-seat mailbox pulses and immutable SHA-256 event receipts.",
+      "description": "Pull-only cross-seat mailbox pulses and immutable SHA-256 event receipts (collapsed by default to preserve clean bottom Quarry dock height).",
       "preview_kind": "bus_svg"
     }
   ]
