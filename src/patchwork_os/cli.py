@@ -25,6 +25,7 @@ DELEGATED_COMMANDS = {
     'isolated-seat': 'isolated_seat',
     'learn': 'learn_engine',
     'pattern-extract': 'pattern_extract',
+    'template-gen': 'template_generator',
 }
 
 

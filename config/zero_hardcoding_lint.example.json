@@ -48,7 +48,8 @@
       "src/patchwork_os/pwos_cmd.py",
       "src/patchwork_os/isolated_seat.py",
       "src/patchwork_os/learn_engine.py",
-      "src/patchwork_os/pattern_extract.py"
+      "src/patchwork_os/pattern_extract.py",
+      "src/patchwork_os/template_generator.py"
     ],
     "allow": [
       {

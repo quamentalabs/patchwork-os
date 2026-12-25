@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-template-generator-config",
+  "authority": "clean_room_ui_template_generator",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "authority",
+    "security_locked_keys",
+    "allowed_zones",
+    "max_manual_overrides",
+    "forbid_external_network_assets"
+  ],
+  "max_manual_overrides": 2,
+  "forbid_external_network_assets": true,
+  "allowed_zones": [
+    "top_rail",
+    "main_left",
+    "main_right",
+    "bottom_dock"
+  ],
+  "default_title": "Patchwork-OS Modular Cockpit Layout Studio",
+  "feature_groups": [
+    {
+      "id": "roi_selector",
+      "title": "ROI Selector (Expand / Collapse + 5-Axis Radar)",
+      "zone": "top_rail",
+      "order": 1,
+      "collapsible": true,
+      "default_expanded": true,
+      "badge": "Quarry Decision",
+      "description": "5-axis ROI radar comparison with collapsible option cards, elevation lock, and verifiable decision recording.",
+      "preview_kind": "radar_svg"
+    },
+    {
+      "id": "memory_alerts",
+      "title": "Memory & Alerts Dock",
+      "zone": "main_left",
+      "order": 1,
+      "collapsible": true,
+      "default_expanded": true,
+      "badge": "Continuity",
+      "description": "Pointer-only memory checkpoint status, unread operator alerts, and 4-way sync parity pills.",
+      "preview_kind": "alerts_svg"
+    },
+    {
+      "id": "node_detail_popup",
+      "title": "Topology Graph & Node-Click Detail Popup",
+      "zone": "main_right",
+      "order": 1,
+      "collapsible": true,
+      "default_expanded": true,
+      "badge": "Interactive Graph",
+      "description": "Click any graph node to inspect ports, dependencies, receipts, and health telemetry inside a modal dialog.",
+      "preview_kind": "graph_svg"
+    },
+    {
+      "id": "preview_gallery",
+      "title": "Visual Reference Preview Gallery",
+      "zone": "main_left",
+      "order": 2,
+      "collapsible": true,
+      "default_expanded": false,
+      "badge": "SVG Examples",
+      "description": "Zero-dependency clean-room SVG previews illustrating Cockpit panes, decision rails, and sync topology.",
+      "preview_kind": "gallery_svg"
+    },
+    {
+      "id": "terminal_dock",
+      "title": "Multi-Runtime Xterm & Native Session Dock",
+      "zone": "main_right",
+      "order": 2,
+      "collapsible": true,
+      "default_expanded": true,
+      "badge": "5-Runtime",
+      "description": "Cross-runtime session multiplexer status (claude, codex, agy, kiro, muse) with focus and lease witnesses.",
+      "preview_kind": "terminal_svg"
+    },
+    {
+      "id": "mailbox_bus",
+      "title": "Pull-Only Mailbox & Event Ledger",
+      "zone": "bottom_dock",
+      "order": 1,
+      "collapsible": true,
+      "default_expanded": false,
+      "badge": "Hash-Chained",
+      "description": "Pull-only cross-seat mailbox pulses and immutable SHA-256 event receipts.",
+      "preview_kind": "bus_svg"
+    }
+  ]
+}

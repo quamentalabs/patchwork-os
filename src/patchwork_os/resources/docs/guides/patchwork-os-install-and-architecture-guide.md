@@ -109,6 +109,7 @@ cd patchwork-os
 | `pwos isolated-seat` | `isolated_seat.py` | `config/isolated_seat.example.json` | Single- and multi-machine WSL zero-context sealed-kit seat planner and verifier. | 단일/다중 머신 WSL 무맥락 봉인 킷 시트 배포 계획·검증기. |
 | `pwos learn` | `learn_engine.py` | `config/learn_engine.example.json` | Cross-runtime mirror-parity learning classifier, budget checker, and approval gate. | 크로스-런타임 미러 패리티 학습 분류·예산 검증·승인 게이트. |
 | `pwos pattern-extract` | `pattern_extract.py` | `config/pattern_extract.example.json` | 5-runtime compact-epoch continuity, CLI anti-reinvention guard, full-prompt skill-alias resolver (`resolve-aliases`), DB-incremental frozen-centroid multi-map extractor (`extract-repo-maps`), and 4-disposition synergy upgrade synthesizer (`synthesize-upgrades`). | 5-런타임 압축 연속성·CLI 재발명 가드·전체 프롬프트 스킬 별칭 해석기(`resolve-aliases`)·증분 SQLite 동결 K-means 멀티맵 추출기(`extract-repo-maps`)·4-처분 시너지 업그레이드 합성기(`synthesize-upgrades`). |
+| `pwos template-gen` | `template_generator.py` | `config/template_generator.example.json` | Interactive HTML5 drag-and-drop modular Cockpit layout studio with ROI selector expand/collapse, memory/alerts dock, node-click detail popup, SVG previews, and canonical layout JSON export. | ROI 선택기 접기/펼치기·메모리/알림 독·노드 클릭 상세 팝업·SVG 미리보기·정본 레이아웃 JSON 내보내기를 제공하는 HTML5 드래그-앤-드롭 모듈형 콕핏 스튜디오. |
 
 ## 7. Complete 7 Families x 26 Visualization Categories (26개 전체 시각화 카테고리)
 

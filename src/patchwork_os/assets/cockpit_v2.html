@@ -47,12 +47,37 @@ svg text { fill:var(--muted); font-size:10px; }
     <ul id="bus-recent"></ul>
   </section>
   <section id="quarry" aria-label="Quarry decision surface">
-    <h2>Quarry: 5-axis ROI radar</h2>
-    <div id="quarry-title" class="muted">waiting for a proposal</div>
-    <svg id="radar" viewBox="0 0 420 264" width="420" height="264" role="img" aria-label="ROI radar"></svg>
-    <div id="cards" class="cards"></div>
-    <p><button id="record" disabled>Record choice</button> <button id="cancel" disabled>Cancel</button> <span id="quarry-status" class="muted"></span></p>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <h2 style="margin:0;">Quarry: 5-axis ROI radar</h2>
+      <button type="button" id="quarry-toggle" aria-expanded="true">Collapse ROI Selector</button>
+    </div>
+    <div id="quarry-body">
+      <div id="quarry-title" class="muted">waiting for a proposal</div>
+      <svg id="radar" viewBox="0 0 420 264" width="420" height="264" role="img" aria-label="ROI radar"></svg>
+      <div id="cards" class="cards"></div>
+      <p><button id="record" disabled>Record choice</button> <button id="cancel" disabled>Cancel</button> <span id="quarry-status" class="muted"></span></p>
+    </div>
   </section>
+  <section id="memory-alerts-panel" aria-label="Memory and alerts">
+    <h2>Memory &amp; Alerts Dock</h2>
+    <div id="memory-summary" class="muted">pointer-only continuity: ready</div>
+    <ul id="alerts-list"><li>0 unresolved alerts (click any topology node below for details)</li></ul>
+    <svg id="cockpit-topology-preview" viewBox="0 0 320 90" width="320" height="90" role="img" aria-label="Cockpit topology preview" style="margin-top:8px;">
+      <line x1="56" y1="45" x2="156" y2="25" stroke="#6CC5DC" stroke-width="1.5"/>
+      <line x1="56" y1="45" x2="156" y2="65" stroke="#6CC5DC" stroke-width="1.5"/>
+      <line x1="156" y1="25" x2="264" y2="45" stroke="#7CC98B" stroke-width="1.5"/>
+      <line x1="156" y1="65" x2="264" y2="45" stroke="#F5A65B" stroke-width="1.5"/>
+      <g class="node-clickable" data-node="memory-hub" style="cursor:pointer;"><circle cx="56" cy="45" r="16" fill="#101418" stroke="#6CC5DC" stroke-width="2"/><text x="56" y="48" text-anchor="middle">Hub</text></g>
+      <g class="node-clickable" data-node="roi-selector" style="cursor:pointer;"><circle cx="156" cy="25" r="16" fill="#101418" stroke="#7CC98B" stroke-width="2"/><text x="156" y="28" text-anchor="middle">ROI</text></g>
+      <g class="node-clickable" data-node="fail-loud-gate" style="cursor:pointer;"><circle cx="156" cy="65" r="16" fill="#101418" stroke="#F5A65B" stroke-width="2"/><text x="156" y="68" text-anchor="middle">Gate</text></g>
+      <g class="node-clickable" data-node="runtime-seat" style="cursor:pointer;"><circle cx="264" cy="45" r="16" fill="#101418" stroke="#6CC5DC" stroke-width="2"/><text x="264" y="48" text-anchor="middle">Seat</text></g>
+    </svg>
+  </section>
+  <dialog id="node-detail-modal" aria-label="Node detail popup" style="background:#182028;color:#E6EDF3;border:1px solid #6CC5DC;border-radius:8px;max-width:420px;width:90%;padding:14px;">
+    <h3 id="node-modal-title" style="margin:0 0 6px;">Node Detail</h3>
+    <p id="node-modal-body" class="muted" style="margin:0 0 10px;"></p>
+    <div style="text-align:right;"><button type="button" id="node-modal-close">Close</button></div>
+  </dialog>
   <section id="keymap-panel" aria-label="Keybindings">
     <h2>Keybindings (all platforms)</h2>
     <ul id="keymap"></ul>
@@ -195,6 +220,32 @@ svg text { fill:var(--muted); font-size:10px; }
     renderQuarry();
   }
 
+  el("quarry-toggle").addEventListener("click", function () {
+    var body = el("quarry-body");
+    var hidden = body.style.display === "none";
+    body.style.display = hidden ? "" : "none";
+    el("quarry-toggle").setAttribute("aria-expanded", hidden ? "true" : "false");
+    el("quarry-toggle").textContent = hidden ? "Collapse ROI Selector" : "Expand ROI Selector";
+  });
+  var NODE_META = {
+    "memory-hub": "Pointer-only continuity hub: tracks checkpoint SHA-256 and 4-way sync parity without body sprawl.",
+    "roi-selector": "5-axis ROI Quarry selector with expand/collapse disclosure and hash-chained decision receipts.",
+    "fail-loud-gate": "Fail-closed anti-monkey-patch guard enforcing git regression RCA before any waiver.",
+    "runtime-seat": "Multi-runtime seat multiplexer (claude, codex, agy, kiro, muse) with focus and lease witnesses."
+  };
+  document.querySelectorAll(".node-clickable").forEach(function (g) {
+    g.addEventListener("click", function () {
+      var nid = g.getAttribute("data-node") || "node";
+      text("node-modal-title", "Node: " + nid);
+      text("node-modal-body", NODE_META[nid] || "No metadata available.");
+      var dlg = el("node-detail-modal");
+      if (typeof dlg.showModal === "function") { dlg.showModal(); } else { dlg.setAttribute("open", "open"); }
+    });
+  });
+  el("node-modal-close").addEventListener("click", function () {
+    var dlg = el("node-detail-modal");
+    if (typeof dlg.close === "function") { dlg.close(); } else { dlg.removeAttribute("open"); }
+  });
   el("cancel").addEventListener("click", function () { elevated = null; el("record").disabled = true; el("cancel").disabled = true; renderQuarry(); });
   el("record").addEventListener("click", function () {
     if (!elevated || !activeQuestion) { return; }

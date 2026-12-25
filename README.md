@@ -179,7 +179,7 @@ The project is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE)), wit
 
 ## Skeleton Subsystems (`config-json < input-json < --set`)
 
-Thirteen pure-stdlib subsystems share one configuration contract
+Fourteen pure-stdlib subsystems share one configuration contract
 (`patchwork_os.config_loader.resolve_locked_config`): an example config under
 `config/`, an optional input-json overlay, and repeatable `--set dotted.key=value`
 overrides. Every one of them requires `--config-json`, refuses an unknown top-level
@@ -205,6 +205,7 @@ side effects default to dry-run, and exit codes are 0 (ok), 1 (findings or drift
 | `pwos isolated-seat` | `isolated_seat.py` | `config/isolated_seat.example.json` | `tests/test_isolated_seat.py` | Single- and multi-machine WSL zero-context sealed-kit seat deploy planner, sanitized env, preimage edit verifier, and orphan-zero closeout |
 | `pwos learn` | `learn_engine.py` | `config/learn_engine.example.json` | `tests/test_learn_engine.py` | All-aspect-agnostic cross-runtime mirror-parity learning classifier, byte-budget gate, and approval-receipt verifier |
 | `pwos pattern-extract` | `pattern_extract.py` | `config/pattern_extract.example.json` | `tests/test_pattern_extract.py` | All-aspect-agnostic 5-runtime compact-epoch continuity, canonical CLI anti-reinvention guard, and DB-incremental frozen-centroid pattern & multi-map overlay extractor |
+| `pwos template-gen` | `template_generator.py` | `config/template_generator.example.json` | `tests/test_template_generator.py` | Clean-room interactive HTML5 drag-and-drop modular Cockpit layout studio with ROI selector expand/collapse, memory/alerts dock, node-click detail popup, SVG previews, and canonical JSON export |
 
 ### Local command console
 
