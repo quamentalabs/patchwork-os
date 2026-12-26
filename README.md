@@ -179,7 +179,7 @@ The project is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE)), wit
 
 ## Skeleton Subsystems (`config-json < input-json < --set`)
 
-Fourteen pure-stdlib subsystems share one configuration contract
+Fifteen pure-stdlib subsystems share one configuration contract
 (`patchwork_os.config_loader.resolve_locked_config`): an example config under
 `config/`, an optional input-json overlay, and repeatable `--set dotted.key=value`
 overrides. Every one of them requires `--config-json`, refuses an unknown top-level
@@ -205,7 +205,8 @@ side effects default to dry-run, and exit codes are 0 (ok), 1 (findings or drift
 | `pwos isolated-seat` | `isolated_seat.py` | `config/isolated_seat.example.json` | `tests/test_isolated_seat.py` | Single- and multi-machine WSL zero-context sealed-kit seat deploy planner, sanitized env, preimage edit verifier, and orphan-zero closeout |
 | `pwos learn` | `learn_engine.py` | `config/learn_engine.example.json` | `tests/test_learn_engine.py` | All-aspect-agnostic cross-runtime mirror-parity learning classifier, byte-budget gate, and approval-receipt verifier |
 | `pwos pattern-extract` | `pattern_extract.py` | `config/pattern_extract.example.json` | `tests/test_pattern_extract.py` | All-aspect-agnostic 5-runtime compact-epoch continuity, canonical CLI anti-reinvention guard, and DB-incremental frozen-centroid pattern & multi-map overlay extractor |
-| `pwos template-gen` | `template_generator.py` | `config/template_generator.example.json` | `tests/test_template_generator.py` | Clean-room interactive HTML5 drag-and-drop modular Cockpit layout studio with ROI selector expand/collapse, memory/alerts dock, node-click detail popup, embedded vanilla-UI PTY/WSL terminal + 5-runtime×model×effort launch/reap console, SVG previews, and canonical JSON export ([embedded-terminal-and-launch-reap.md](docs/architecture/embedded-terminal-and-launch-reap.md)) |
+| `pwos template-gen` | `template_generator.py` | `config/template_generator.example.json` | `tests/test_template_generator.py` | Clean-room interactive HTML5 drag-and-drop modular Cockpit layout studio with ROI selector expand/collapse, memory/alerts dock, node-click detail popup, embedded vanilla-UI PTY/WSL terminal + 5-runtime×model×effort launch/reap console, SVG previews, and canonical JSON export ([canonical 5-zone `pwos-cmd` reference](examples/pwos_cmd/canonical_5zone_cockpit_reference.html), [embedded-terminal-and-launch-reap.md](docs/architecture/embedded-terminal-and-launch-reap.md)) |
+| `pwos artifact-studio` | `artifact_studio.py` | `config/artifact_studio.example.json` | `tests/test_artifact_engine_classflow.py` | Plug-and-play `LoggableBase`/`FlowComponentBase` interactive 8-tab HTML/SVG studio renderer with per-tag XSS/SVG contrast sanitizer, canary-blind clean-room leak scanner, seeded synthetic showcase, and 1:1 mirror-parity Markdown companion ([synthetic 8-tab studio](examples/pwos_artifact/synthetic_8tab_decision_studio.html)) |
 
 ### Local command console
 

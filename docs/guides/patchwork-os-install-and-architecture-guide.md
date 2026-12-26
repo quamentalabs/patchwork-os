@@ -110,6 +110,7 @@ cd patchwork-os
 | `pwos learn` | `learn_engine.py` | `config/learn_engine.example.json` | Cross-runtime mirror-parity learning classifier, budget checker, and approval gate. | 크로스-런타임 미러 패리티 학습 분류·예산 검증·승인 게이트. |
 | `pwos pattern-extract` | `pattern_extract.py` | `config/pattern_extract.example.json` | 5-runtime compact-epoch continuity, CLI anti-reinvention guard, full-prompt skill-alias resolver (`resolve-aliases`), DB-incremental frozen-centroid multi-map extractor (`extract-repo-maps`), and 4-disposition synergy upgrade synthesizer (`synthesize-upgrades`). | 5-런타임 압축 연속성·CLI 재발명 가드·전체 프롬프트 스킬 별칭 해석기(`resolve-aliases`)·증분 SQLite 동결 K-means 멀티맵 추출기(`extract-repo-maps`)·4-처분 시너지 업그레이드 합성기(`synthesize-upgrades`). |
 | `pwos template-gen` | `template_generator.py` | `config/template_generator.example.json` | Interactive HTML5 drag-and-drop modular Cockpit layout studio with ROI selector expand/collapse, memory/alerts dock, node-click detail popup, SVG previews, and canonical layout JSON export. | ROI 선택기 접기/펼치기·메모리/알림 독·노드 클릭 상세 팝업·SVG 미리보기·정본 레이아웃 JSON 내보내기를 제공하는 HTML5 드래그-앤-드롭 모듈형 콕핏 스튜디오. |
+| `pwos artifact-studio` | `artifact_studio.py` | `config/artifact_studio.example.json` | Plug-and-play LoggableBase/FlowComponentBase 8-tab interactive HTML/SVG studio with per-tag sanitizer, canary-blind clean-room leak scanner, and 1:1 Markdown companion. | LoggableBase/FlowComponentBase 기반 플러그-앤-플레이 8탭 인터랙티브 HTML/SVG 스튜디오(태그별 보안 새니타이저·카나리아 비노출 클린룸 스캐너·1:1 Markdown 동반 출력). |
 
 ## 7. Complete 7 Families x 26 Visualization Categories (26개 전체 시각화 카테고리)
 

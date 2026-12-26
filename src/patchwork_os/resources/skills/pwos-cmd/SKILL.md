@@ -14,6 +14,18 @@ tier: optional
 Use the [bring-up guide](../../docs/bringup/pwos-cmd-bringup.md) for a
 private workspace. Run these commands only on explicit request.
 
+### Canonical 5-Zone Layout Reference & Template (`pwos template-gen`)
+
+The canonical 5-zone `pwos-cmd` spatial architecture (`top_hud`, `left_rail`,
+`center_canvas`, `right_workbench`, `bottom_quarry`) is shipped as a clean-room
+interactive drag-and-drop reference template:
+
+- Static offline reference: `examples/pwos_cmd/canonical_5zone_cockpit_reference.html`
+- Config SSoT: `config/template_generator.example.json`
+- Runnable verifier: `examples/pwos_cmd/run_5zone_template_reference.py`
+- Regenerate byte-identically:
+  `pwos template-gen --config-json config/template_generator.example.json render --out examples/pwos_cmd/canonical_5zone_cockpit_reference.html`
+
 ## Invariants
 
 Use the configured loopback address and the exact port printed by the

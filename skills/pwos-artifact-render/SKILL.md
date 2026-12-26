@@ -20,6 +20,22 @@ documents using the 7-family, 26-category visualization taxonomy in
 Reference dual-format exemplar: `docs/guides/patchwork-os-install-and-architecture-guide.html`
 and `docs/guides/patchwork-os-install-and-architecture-guide.md`.
 
+### Plug-and-Play `LoggableBase` Interactive Studio (`pwos artifact-studio`)
+
+For rich multi-tab interactive decision studios (sliders, numeric/checkbox/search inputs,
+dropdown `<select>` menus, segmented toggles, cross-out chips with empty-selection guards,
+swipeable tables, `<details>` accordions, and reactive zero-CDN SVG charts), use the canonical
+`LoggableBase`/`FlowComponentBase` modular engine (`src/patchwork_os/artifact_engine/`):
+
+```text
+pwos artifact-studio --config-json config/artifact_studio.example.json contract
+pwos artifact-studio --config-json config/artifact_studio.example.json showcase --out examples/pwos_artifact/synthetic_8tab_decision_studio.html
+pwos artifact-studio --config-json config/artifact_studio.example.json lint --file examples/pwos_artifact/synthetic_8tab_decision_studio.html
+```
+
+Reference 8-tab synthetic showcase: `examples/pwos_artifact/synthetic_8tab_decision_studio.html`
+and 1:1 Markdown companion `examples/pwos_artifact/synthetic_8tab_decision_studio.md`.
+
 ## Invariants
 
 - Dark-surface contrast floors are mandatory: structural SVG strokes >= `#4A4A4A` (never `var(--line)`), SVG container border `#2E2E2E`, code block border >= `#3E3E3E`, emphasized dashed callout `#D4D4D4`.

@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "kind": "pwos-artifact-studio-config",
+  "authority": "clean_room_loggable_artifact_studio",
+  "security_locked_keys": [
+    "schema_version",
+    "kind",
+    "authority",
+    "security_locked_keys",
+    "allow_external_network",
+    "forbid_inline_handlers",
+    "cleanroom_scan_required",
+    "max_manual_overrides",
+    "cleanroom"
+  ],
+  "max_manual_overrides": 2,
+  "allow_external_network": false,
+  "forbid_inline_handlers": true,
+  "cleanroom_scan_required": true,
+  "synthetic_seed": 202701,
+  "page": {
+    "lang": "en",
+    "audience": "shareable"
+  },
+  "tokens": {
+    "primary": "#F44200",
+    "bg": "#0A0A0A",
+    "card": "#111111",
+    "card2": "#171717",
+    "ink": "#EFEFEF",
+    "bright": "#FFFFFF",
+    "muted": "#B4B4B4",
+    "line": "#2E2E2E"
+  },
+  "cleanroom": {
+    "forbidden_posix_roots": [
+      "home",
+      "Users",
+      "mnt",
+      "srv"
+    ],
+    "forbidden_terms": [
+      "confidential-private-canary",
+      "do-not-publish-token"
+    ]
+  }
+}

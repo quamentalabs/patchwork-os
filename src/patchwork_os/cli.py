@@ -26,6 +26,7 @@ DELEGATED_COMMANDS = {
     'learn': 'learn_engine',
     'pattern-extract': 'pattern_extract',
     'template-gen': 'template_generator',
+    'artifact-studio': 'artifact_studio',
 }
 
 

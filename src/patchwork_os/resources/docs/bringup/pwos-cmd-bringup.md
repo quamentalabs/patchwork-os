@@ -209,6 +209,23 @@ Model a producer and a typed consumer and publish a detached snapshot.
 Use verified file envelopes across processes. Keep private dependencies,
 data, credentials and executable profiles outside the public package.
 
+## 10. Canonical 5-Zone Cockpit Reference Template
+
+The canonical 5-zone spatial layout (`top_hud`, `left_rail`, `center_canvas`,
+`right_workbench`, `bottom_quarry`) matching the full desktop console workbench
+is shipped as a clean-room, zero-CDN interactive reference and drag-and-drop
+template generator:
+
+- Reference HTML: [`examples/pwos_cmd/canonical_5zone_cockpit_reference.html`](../../examples/pwos_cmd/canonical_5zone_cockpit_reference.html)
+- Configuration SSoT: [`config/template_generator.example.json`](../../config/template_generator.example.json)
+- Runnable FlowComponentBase verifier: [`examples/pwos_cmd/run_5zone_template_reference.py`](../../examples/pwos_cmd/run_5zone_template_reference.py)
+
+```sh
+pwos template-gen --config-json config/template_generator.example.json validate-layout
+pwos template-gen --config-json config/template_generator.example.json render --out examples/pwos_cmd/canonical_5zone_cockpit_reference.html
+python examples/pwos_cmd/run_5zone_template_reference.py
+```
+
 ## Persistent Loopback Daemon & Stale-Token Waiter Hygiene
 
 - **Non-colliding daemon namespace (`srv-*`)**: When running `pwos cmd serve` on a remote host, launch it inside a detached supervisor or dedicated `tmux` session whose name does not match the agent pane filter prefix (use `srv-*`, never `ck2-*`). Ephemeral SSH child processes die when the SSH channel closes, and colliding session names self-capture the server inside the agent pane list.
